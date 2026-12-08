@@ -18,7 +18,9 @@ import { locales, t } from "./i18n";
 import { resolvePromptSet } from "./utils/aiOutputLanguage";
 import { llmFailureReason } from "./utils/llmError";
 
-const LLM_NAMING_TIMEOUT_MS = 30000;
+// 60 s: a 27B local model took 45 s on one group (044 dogfood); after a
+// timeout the server still finishes that request, so the next group waits too.
+const LLM_NAMING_TIMEOUT_MS = 60000;
 const NOTE_DESCRIPTION_CAP = 200;
 const MIN_NAMING_TITLE_CHARS = 2;
 const MAX_NAMING_TITLE_CHARS = 60;
@@ -53,6 +55,10 @@ export interface GenerateMocParams {
     /** 044 D4: "title" orders each group by note title (multi-selection has
      *  no relevance score); default "score" keeps the search ordering. */
     order?: "score" | "title";
+    /** 044 dogfood: intro under the "other" group and under a group the LLM
+     *  could not name. Default: the query wording (search/Discover). A
+     *  multi-selection has no query, so it passes its own. */
+    intros?: { misc: string; fallback: string };
 }
 
 /**
@@ -61,6 +67,7 @@ export interface GenerateMocParams {
  */
 export async function generateMocGrouped(params: GenerateMocParams): Promise<MocGroupedResult> {
     const { notes, query, settings, onStage, cancelled, order = "score" } = params;
+    const intros = params.intros ?? { misc: t.mocMiscIntro, fallback: t.mocMiscIntro };
 
     onStage?.("clustering", 0, notes.length);
     const embeddings = notes.map(n => n.embedding);
@@ -90,7 +97,7 @@ export async function generateMocGrouped(params: GenerateMocParams): Promise<Moc
         if (cancelled?.value) {
             // Fill remaining clusters with fallback names and stop
             for (let j = i; j < nonNoise.length; j++) {
-                named.push(fallbackNamedCluster(nonNoise[j], notes, j));
+                named.push(fallbackNamedCluster(nonNoise[j], notes, j, intros.fallback));
             }
             break;
         }
@@ -101,12 +108,12 @@ export async function generateMocGrouped(params: GenerateMocParams): Promise<Moc
         } catch (err) {
             console.warn("Vault Curate: cluster naming failed, using fallback", err);
             namingError ||= llmFailureReason(err);
-            named.push(fallbackNamedCluster(nonNoise[i], notes, i));
+            named.push(fallbackNamedCluster(nonNoise[i], notes, i, intros.fallback));
         }
     }
     onStage?.("naming", nonNoise.length, nonNoise.length);
 
-    const miscellaneous = noiseCluster ? createMiscellaneousCluster(noiseCluster) : null;
+    const miscellaneous = noiseCluster ? createMiscellaneousCluster(noiseCluster, intros.misc) : null;
 
     return {
         clusters: named,
@@ -186,22 +193,23 @@ function fallbackNamedCluster(
     cluster: Cluster,
     notes: NoteForMoc[],
     index: number,
+    intro: string,
 ): NamedCluster {
     const firstNote = notes[cluster.noteIndices[0]];
     const base = t.mocFallbackGroup(index + 1);
     return {
         ...cluster,
         title: firstNote?.title ? `${base}: ${firstNote.title}` : base,
-        intro: t.mocMiscIntro,
+        intro,
         isFallback: true,
     };
 }
 
-function createMiscellaneousCluster(noise: Cluster): NamedCluster {
+function createMiscellaneousCluster(noise: Cluster, intro: string): NamedCluster {
     return {
         ...noise,
         title: t.mocMiscellaneous,
-        intro: t.mocMiscIntro,
+        intro,
         isFallback: false,
     };
 }

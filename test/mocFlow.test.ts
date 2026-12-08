@@ -276,3 +276,61 @@ describe('sidebarMocSource (044 T5 review)', () => {
         expect(sidebarMocSource('search', 'current', undefined, '')).toEqual({ kind: 'search', groupedQuery: 'Search', flatQuery: '' });
     });
 });
+
+describe('044 dogfood fixes', () => {
+    const five = ['e', 'b', 'd', 'a', 'c'].map(x => item(`${x}.md`, x.toUpperCase(), 0));
+
+    it('file name and date title use the local date, not UTC (00:37 local)', async () => {
+        vi.setSystemTime(new Date(2026, 11, 9, 0, 37));
+        const w = world(['a.md', 'b.md', 'c.md']);
+        await runMocFlow(w.ctx, three, { kind: 'search', groupedQuery: 'Search', flatQuery: '' });
+        expect([...w.written.keys()]).toEqual(['MOC-20261209-0037.md']);
+        expect(only(w)).toContain('\n# MOC 2026-12-09\n');
+    });
+
+    it('grouped file name uses the local date too', async () => {
+        vi.setSystemTime(new Date(2026, 11, 9, 0, 37));
+        clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: 1, noteIndices: [3, 4] }];
+        const w = world(five.map(f => f.path));
+        await runMocFlow(w.ctx, five, { kind: 'selection' });
+        expect([...w.written.keys()]).toEqual(['MOC-20261209-0037-grouped.md']);
+    });
+
+    it('flat preview is one line, so each note stays one list item', async () => {
+        const w = world(['a.md', 'b.md', 'c.md']);
+        (w.ctx.app.vault as { cachedRead: unknown }).cachedRead =
+            async () => '# Heading\nFirst paragraph.\n\nSecond   paragraph.\nThird line.';
+        await runMocFlow(w.ctx, three, { kind: 'selection' });
+        expect(only(w)).toContain('- [[a|Alpha]] — First paragraph. Second paragraph. Third line.\n');
+    });
+
+    it('selection, grouped: unnamed group has no intro; "other" says nothing about a query', async () => {
+        clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: -1, noteIndices: [3, 4] }];
+        const w = world(five.map(f => f.path));
+        await runMocFlow(w.ctx, five, { kind: 'selection' });
+        const out = only(w);
+        expect(out).not.toContain(t.mocMiscIntro);
+        expect(out).toContain(`## ${t.mocFallbackGroup(1)}: B\n- [[b|B]]`);
+        expect(out).toContain(`## ${t.mocMiscellaneous}\n${t.mocMiscIntroSelection}\n`);
+    });
+
+    it('search, grouped: intros keep the query wording', async () => {
+        clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: -1, noteIndices: [3, 4] }];
+        const w = world(five.map(f => f.path));
+        await runMocFlow(w.ctx, five, { kind: 'search', groupedQuery: 'trip', flatQuery: 'trip' });
+        const out = only(w);
+        expect(out).toContain(`: E\n${t.mocMiscIntro}\n`);
+        expect(out).toContain(`## ${t.mocMiscellaneous}\n${t.mocMiscIntro}\n`);
+        expect(out).not.toContain(t.mocMiscIntroSelection);
+    });
+
+    it('cluster naming waits 60 s', async () => {
+        const { requestLlmJson } = await import('../src/utils');
+        clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: 1, noteIndices: [3, 4] }];
+        const w = world(five.map(f => f.path));
+        await runMocFlow(w.ctx, five, { kind: 'selection' });
+        const calls = vi.mocked(requestLlmJson).mock.calls;
+        expect(calls.length).toBeGreaterThan(0);
+        expect(calls.at(-1)?.[3]).toEqual({ timeoutMs: 60000 });
+    });
+});

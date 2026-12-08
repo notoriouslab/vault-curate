@@ -10,6 +10,11 @@
   - **VC: Export selected notes to Canvas** lays the notes out around a center card, up to 12 at a time.
 - **Folders and other files in the selection are skipped**, with a notice saying how many. Generating descriptions and the MOC need AI curation turned on, as they do elsewhere.
 
+### Fixed
+- **MOC file names use your local date.** A MOC made after midnight but before the UTC date changed was named after the previous day.
+- **Each note in a simple MOC stays one list item.** The preview of a note with several paragraphs used to break out of the list.
+- **Slower AI curation models get to name every MOC group.** Naming a group now waits up to 60 seconds instead of 30; a large local model could take longer and the group got a generic name.
+
 ## 1.15.2 — 2026-10-30
 
 ### Fixed

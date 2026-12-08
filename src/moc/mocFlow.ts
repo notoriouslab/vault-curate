@@ -1,7 +1,8 @@
 // 044 D4: the MOC flow, moved out of SearchView so a file-explorer
 // multi-selection can build a MOC without the sidebar. The sidebar passes
 // its current tab's results; the selection passes the picked notes.
-// Output for the sidebar is unchanged. Items and the flat-MOC query are
+// Output for the sidebar is unchanged by the move (T5); the dogfood fixes
+// after it (local date in names, one-line previews) apply to both. Items and the flat-MOC query are
 // now fixed when the flow starts; the old flat fallback re-read the tab,
 // but every fallback happened before the first await (clustering is
 // synchronous and FallbackToFlatError is thrown before naming), so no UI
@@ -163,14 +164,15 @@ export async function runMocFlow(ctx: MocContext, items: MocItem[], source: MocS
             query,
             settings: ctx.settings,
             onStage,
-            ...(selection ? { order: "title" as const } : {}),
+            // A group the LLM could not name gets no intro in a selection
+            // MOC: there is no query to say it relates to (044 dogfood).
+            ...(selection
+                ? { order: "title" as const, intros: { misc: t.mocMiscIntroSelection, fallback: "" } }
+                : {}),
         });
         progress.hide();
 
-        const now = new Date();
-        const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
-        const timeStr = now.toTimeString().slice(0, 5).replace(":", "");
-        const fileName = `MOC-${dateStr}-${timeStr}-grouped.md`;
+        const fileName = `MOC-${localStamp(new Date())}-grouped.md`;
 
         const content = selection
             ? renderMocGrouped(result, notesForMoc, {
@@ -216,12 +218,10 @@ async function buildFlatMoc(ctx: MocContext, items: MocItem[], source: MocSource
     const tag = source.kind === "discover" ? `discover-${source.mode}` : source.kind;
 
     const now = new Date();
-    const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
-    const timeStr = now.toTimeString().slice(0, 5).replace(":", "");
-    const fileName = `MOC-${dateStr}-${timeStr}.md`;
+    const fileName = `MOC-${localStamp(now)}.md`;
 
     // Build a descriptive title from source context
-    let mocTitle = `MOC ${now.toISOString().slice(0, 10)}`;
+    let mocTitle = `MOC ${localDate(now, "-")}`;
     let mocDesc = "";
     if (source.kind === "search") {
         // 017 C1 co-fix: name the MOC after the query the results belong
@@ -312,8 +312,23 @@ async function buildFlatMoc(ctx: MocContext, items: MocItem[], source: MocSource
     }
 }
 
+/** One line: a preview with paragraph breaks would end the list item
+ *  early and spill the rest as loose paragraphs (044 dogfood). */
 async function previewFor(app: App, item: MocItem): Promise<string> {
     const file = app.vault.getAbstractFileByPath(item.path);
     if (!(file instanceof TFile)) return "";
-    return await getContentPreview(app, file, 80);
+    return (await getContentPreview(app, file, 80)).replace(/\s+/g, " ").trim();
+}
+
+/** Local calendar date; toISOString() is UTC and named a MOC made at
+ *  00:37 in UTC+8 after the previous day (044 dogfood). */
+function localDate(d: Date, sep = ""): string {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return [d.getFullYear(), pad(d.getMonth() + 1), pad(d.getDate())].join(sep);
+}
+
+/** `YYYYMMDD-HHmm` in local time, for MOC file names. */
+function localStamp(d: Date): string {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    return `${localDate(d)}-${pad(d.getHours())}${pad(d.getMinutes())}`;
 }

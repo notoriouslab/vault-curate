@@ -334,6 +334,7 @@ export interface Locale {
     mocGroupedDescription: (query: string) => string;
     mocMiscellaneous: string;
     mocMiscIntro: string;
+    mocMiscIntroSelection: string;
     mocClusteringStatus: (current: number, total: number) => string;
     mocNamingStatus: (current: number, total: number) => string;
     mocTooFewResults: string;
@@ -676,6 +677,7 @@ const en: Locale = {
     mocGroupedDescription: (query) => `Topic-grouped MOC from query: ${query}`,
     mocMiscellaneous: "Miscellaneous",
     mocMiscIntro: "Notes related to the query but not fitting the above groups.",
+    mocMiscIntroSelection: "Notes that do not fit the groups above.",
     mocClusteringStatus: (current, total) => `Grouping ${current}/${total} notes...`,
     mocNamingStatus: (current, total) => `Naming group ${current}/${total}...`,
     mocTooFewResults: "Less than 5 results, generating flat MOC instead",
@@ -1041,6 +1043,7 @@ const zhTW: Locale = {
     mocGroupedDescription: (query) => `主題分群的 MOC，來自查詢：${query}`,
     mocMiscellaneous: "其他",
     mocMiscIntro: "與查詢相關但未歸入上述群組的筆記。",
+    mocMiscIntroSelection: "未歸入上述群組的筆記。",
     mocClusteringStatus: (current, total) => `正在分群 ${current}/${total} 筆筆記…`,
     mocNamingStatus: (current, total) => `正在命名群組 ${current}/${total}…`,
     mocTooFewResults: "結果少於 5 筆，改產生平面 MOC",
@@ -1409,6 +1412,7 @@ const zhCN: Locale = {
     mocGroupedDescription: (query) => `主题分组的 MOC，来自查询：${query}`,
     mocMiscellaneous: "其他",
     mocMiscIntro: "与查询相关但未归入上述分组的笔记。",
+    mocMiscIntroSelection: "未归入上述分组的笔记。",
     mocClusteringStatus: (current, total) => `正在分组 ${current}/${total} 篇笔记…`,
     mocNamingStatus: (current, total) => `正在命名分组 ${current}/${total}…`,
     mocTooFewResults: "结果少于 5 条，改为生成扁平 MOC",
