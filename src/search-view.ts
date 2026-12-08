@@ -12,13 +12,12 @@ declare module "obsidian" {
 }
 import type VaultSearchPlugin from "./main";
 import { SearchResult } from "./types";
-import { formatLocalDateTime, getContentPreview, renderResultItem, toWikilink } from "./utils";
+import { renderResultItem } from "./utils";
 import { openAtSnippet } from "./utils/openAtSnippet";
 import { searchHybrid } from "./search/searchHybrid";
 import { discoverForNoteSqlite, globalDiscoverGroupedSqlite } from "./search/discoverSqlite";
 import type { GroupedResults } from "./search/globalProfile";
-import { classifyMocSize } from "./clustering";
-import { FallbackToFlatError, generateMocGrouped, NoteForMoc, renderMocGrouped } from "./moc-generator";
+import { runMocFlow, sidebarMocSource, type DiscoverMode } from "./moc/mocFlow";
 import { t } from "./i18n";
 import { pairKey } from "./utils/pairKey";
 import { discoverNoIndexState } from "./utils/onboardingGate";
@@ -33,7 +32,6 @@ type DismissContext = { kind: "pair"; anchor: string } | { kind: "note" };
 export const VIEW_TYPE_SEARCH = "vault-curate-view";
 
 type TabId = "search" | "discover";
-type DiscoverMode = "current" | "global";
 
 export class SearchView extends ItemView {
     plugin: VaultSearchPlugin;
@@ -663,8 +661,8 @@ export class SearchView extends ItemView {
 
     /**
      * Phase 7: sidebar "Generate MOC" buttons now invoke MOC 2.0 grouped flow.
-     * generateMocGroupedFlow internally falls back to flat MOC (buildMoc) when
-     * results < 5 or clustering is degenerate.
+     * runMocFlow (044: moved to src/moc/mocFlow.ts) falls back to the flat
+     * MOC when results < 5 or clustering is degenerate.
      */
     private async generateMocFromSearch() {
         await this.generateMocGroupedFlow();
@@ -674,255 +672,17 @@ export class SearchView extends ItemView {
         await this.generateMocGroupedFlow();
     }
 
-    /** Flat MOC fallback (used by generateMocGroupedFlow when clustering can't help). */
-    private async buildMocFlatFromCurrentTab(): Promise<void> {
-        if (this.activeTab === "discover") {
-            await this.buildMoc(this.lastDiscoverResults, `discover-${this.discoverMode}`);
-        } else {
-            await this.buildMoc(this.lastResults, "search");
-        }
-    }
-
-    /**
-     * MOC 2.0 entry point. Attempts topic-grouped MOC generation; falls back
-     * to the flat v0.3.0 MOC when clustering is degenerate or results < 5.
-     */
+    /** MOC 2.0 entry point for the current tab's results (044 D4: the flow
+     *  itself lives in runMocFlow so a multi-selection can reuse it). */
     async generateMocGroupedFlow(): Promise<void> {
-        const results = this.getCurrentResults();
-        console.debug("[MOC 2.0] tab:", this.activeTab, "results:", results.length);
-        if (results.length === 0) {
-            new Notice(t.mocNoResults);
-            return;
-        }
-
-        const query = this.activeTab === "discover"
-            ? (this.app.workspace.getActiveFile()?.basename ?? "Discover")
-            : (this.lastSearchSnapshot?.query || this.currentQuery || "Search");
-
-        const tier = classifyMocSize(results.length);
-        console.debug("[MOC 2.0] tier:", tier, "query:", query);
-
-        if (tier === "block") {
-            if (results.length < 5) {
-                new Notice(t.mocTooFewResults);
-                await this.buildMocFlatFromCurrentTab();
-            } else {
-                new Notice(t.mocTooManyResults(results.length));
-            }
-            return;
-        }
-
-        // tier === "warn" (51-100 notes): MVP just proceeds. A confirmation
-        // modal is tracked as v0.4.1 follow-up (design D6 warn tier).
-
-        // Phase 7 (004 rebrand): assemble NoteForMoc by reading body_vec from
-        // SQLite (D8). The legacy in-memory plugin.index path is gone; description
-        // comes from notes.description (SSOT) with metadataCache as fallback for
-        // edits made since the last index pass.
-        const store = this.plugin.store;
-        if (!store) {
-            new Notice(t.indexEmpty);
-            return;
-        }
-        const notesForMoc: NoteForMoc[] = [];
-        const missingPaths: string[] = [];
-        // Establish the canonical dim from the first valid note so we can
-        // skip rows with mismatched dim (provider switched mid-index).
-        // Mixed dim feeds clustering NaN distances and corrupts the MOC silently.
-        let canonicalDim = 0;
-        let dimMismatchCount = 0;
-        for (const r of results) {
-            const stored = store.getNote(r.path);
-            // 007 D4/A1: clustering runs on the same composed noteVec every
-            // other surface ranks with (ui-state consistency).
-            const noteVec = store.getNoteVec(r.path);
-            if (!stored || !noteVec || noteVec.length === 0) {
-                missingPaths.push(r.path);
-                continue;
-            }
-            if (canonicalDim === 0) canonicalDim = noteVec.length;
-            else if (noteVec.length !== canonicalDim) {
-                dimMismatchCount++;
-                continue;
-            }
-            let description = stored.description ?? "";
-            if (!description) {
-                const file = this.app.vault.getAbstractFileByPath(r.path);
-                if (file instanceof TFile) {
-                    const cache = this.app.metadataCache.getFileCache(file);
-                    description = String(cache?.frontmatter?.description ?? "");
-                }
-            }
-            notesForMoc.push({
-                path: r.path,
-                title: r.title,
-                description,
-                score: r.score,
-                embedding: Array.from(noteVec),
-                tier: r.tier,
-                tags: r.tags,
-            });
-        }
-
-        console.debug("[MOC 2.0] notesForMoc after assembly:", notesForMoc.length,
-            "out of", results.length, "results");
-        if (dimMismatchCount > 0) {
-            console.warn(`[MOC 2.0] skipped ${dimMismatchCount} notes with mismatched embedding dim (canonical=${canonicalDim}). Re-index to recover.`);
-            // Surface to the user — they won't open devtools but they
-            // should know mixed-dim state explains the smaller MOC.
-            new Notice(t.dimMismatchNotice(dimMismatchCount), 10000);
-        }
-        if (notesForMoc.length < 5) {
-            console.warn("[MOC 2.0] too few notesForMoc. Missing in store:", missingPaths);
-            new Notice(t.mocTooFewResults);
-            await this.buildMocFlatFromCurrentTab();
-            return;
-        }
-
-        const progress = new Notice(t.mocClusteringStatus(0, notesForMoc.length), 0);
-        const onStage = (stage: "clustering" | "naming", current: number, total: number) => {
-            const text = stage === "clustering"
-                ? t.mocClusteringStatus(current, total)
-                : t.mocNamingStatus(current, total);
-            progress.setMessage(text);
-        };
-
-        try {
-            const result = await generateMocGrouped({
-                notes: notesForMoc,
-                query,
-                settings: this.plugin.settings,
-                onStage,
-            });
-            progress.hide();
-
-            const now = new Date();
-            const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
-            const timeStr = now.toTimeString().slice(0, 5).replace(":", "");
-            const fileName = `MOC-${dateStr}-${timeStr}-grouped.md`;
-
-            const content = renderMocGrouped(result, notesForMoc);
-            const existing = this.app.vault.getAbstractFileByPath(fileName);
-            if (existing instanceof TFile) {
-                await this.app.vault.modify(existing, content);
-            } else {
-                await this.app.vault.create(fileName, content);
-            }
-
-            new Notice(t.mocCreated(fileName));
-            if (result.namingError) new Notice(t.mocNamingFailed(result.namingError), 10000);
-
-            const file = this.app.vault.getAbstractFileByPath(fileName);
-            if (file instanceof TFile) {
-                await this.app.workspace.getLeaf(false).openFile(file);
-            }
-        } catch (err) {
-            progress.hide();
-            if (err instanceof FallbackToFlatError) {
-                console.debug("[MOC 2.0] clustering degenerate, falling back to flat");
-                new Notice(t.mocClusteringDegenerate);
-                await this.buildMocFlatFromCurrentTab();
-                return;
-            }
-            console.error("Vault Curate: MOC 2.0 generation failed", err);
-            new Notice(t.mocLlmUnavailable);
-        }
-    }
-
-    private async buildMoc(results: SearchResult[], source: string) {
-        if (results.length === 0) {
-            new Notice(t.mocNoResults);
-            return;
-        }
-
-        const now = new Date();
-        const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
-        const timeStr = now.toTimeString().slice(0, 5).replace(":", "");
-        const fileName = `MOC-${dateStr}-${timeStr}.md`;
-
-        // Build a descriptive title from source context
-        let mocTitle = `MOC ${now.toISOString().slice(0, 10)}`;
-        let mocDesc = "";
-        // 017 C1 co-fix: name the MOC after the query the results belong
-        // to (snapshot), not whatever is in the input box right now.
-        const snapshotQuery = this.lastSearchSnapshot?.query ?? this.currentQuery;
-        if (source === "search" && snapshotQuery) {
-            mocTitle = t.mocTitleSearch(snapshotQuery);
-            mocDesc = t.mocDescSearch(snapshotQuery);
-        } else if (source.startsWith("discover-current")) {
-            const activeFile = this.app.workspace.getActiveFile();
-            if (activeFile) {
-                const stored = this.plugin.store?.getNote(activeFile.path);
-                const noteTitle = stored?.title ?? activeFile.basename;
-                mocTitle = t.mocTitleRelated(noteTitle);
-                mocDesc = t.mocDescRelated(noteTitle);
-            }
-        } else if (source === "discover-global") {
-            mocTitle = t.mocTitleGlobal;
-            mocDesc = t.mocDescGlobal;
-        }
-
-        // Build MOC content
-        const lines: string[] = [];
-        lines.push("---");
-        lines.push(`title: ${JSON.stringify(mocTitle)}`);
-        lines.push(`description: ${JSON.stringify(mocDesc)}`);
-        lines.push(`pubDate: ${formatLocalDateTime(now)}`);
-        lines.push("category: MOC");
-        lines.push("tags:");
-        lines.push("  - MOC");
-        lines.push(`  - ${source}`);
-        lines.push("---");
-        lines.push("");
-        lines.push(`# ${mocTitle}`);
-        lines.push("");
-
-        // Group by tier
-        const hot = results.filter(r => r.tier === "hot");
-        const cold = results.filter(r => r.tier === "cold");
-
-        if (hot.length > 0) {
-            lines.push("## Hot");
-            lines.push("");
-            for (const r of hot) {
-                const preview = await this.getPreviewForResult(r);
-                lines.push(`- ${toWikilink(r.path, r.title)} (${r.score.toFixed(2)}) — ${preview}`);
-                lines.push("");
-            }
-        }
-
-        if (cold.length > 0) {
-            lines.push("## Cold");
-            lines.push("");
-            for (const r of cold) {
-                const preview = await this.getPreviewForResult(r);
-                lines.push(`- ${toWikilink(r.path, r.title)} (${r.score.toFixed(2)}) — ${preview}`);
-                lines.push("");
-            }
-        }
-
-        // Write file
-        const content = lines.join("\n");
-        const existingFile = this.app.vault.getAbstractFileByPath(fileName);
-        if (existingFile instanceof TFile) {
-            await this.app.vault.modify(existingFile, content);
-        } else {
-            await this.app.vault.create(fileName, content);
-        }
-
-        new Notice(t.mocCreated(fileName));
-
-        // Open the MOC
-        const file = this.app.vault.getAbstractFileByPath(fileName);
-        if (file instanceof TFile) {
-            await this.app.workspace.getLeaf(false).openFile(file);
-        }
-    }
-
-    private async getPreviewForResult(result: SearchResult): Promise<string> {
-        const file = this.app.vault.getAbstractFileByPath(result.path);
-        if (!(file instanceof TFile)) return "";
-        return await getContentPreview(this.app, file, 80);
+        const source = sidebarMocSource(
+            this.activeTab, this.discoverMode, this.lastSearchSnapshot?.query, this.currentQuery,
+        );
+        await runMocFlow(
+            { app: this.app, store: this.plugin.store, settings: this.plugin.settings },
+            this.getCurrentResults(),
+            source,
+        );
     }
 
     // ── Shared result item (click + right-click menu + drag to Canvas) ──
