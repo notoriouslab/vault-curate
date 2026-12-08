@@ -1,4 +1,5 @@
 import { FileView, Menu, getAllTags, normalizePath, Notice, Platform, Plugin, TFile, TFolder, requestUrl } from "obsidian";
+import type { TAbstractFile } from "obsidian";
 import workerSource from "@inline/worker";
 import { SQLiteStore, type PersistAdapter } from "./storage/SQLiteStore";
 import { DENOISE_VERSION } from "./indexer/denoise";
@@ -30,6 +31,7 @@ import {
     buildGraphCanvas,
     graphCanvasFileName,
     buildResultsCanvas,
+    buildSelectionCanvas,
     resultsCanvasFileName,
     sanitizeQueryBasename,
     RESULTS_CANVAS_CAP,
@@ -46,6 +48,9 @@ import {
     KNN_SAME_FOLDER_CAP,
 } from "./search/semanticPath";
 import { PathTargetModal } from "./ui/PathTargetModal";
+import { ConfirmModal } from "./ui/ConfirmModal";
+import { planSelection, classifyDescriptionTargets, SELECTION_CAP, type SelectionPlan } from "./utils/selectionPlan";
+import { runMocFlow } from "./moc/mocFlow";
 import { PromoteModal } from "./ui/PromoteModal";
 import { collectPurpleEdges, promoteEdgesInCanvas, pairKey, type PurplePair } from "./canvas/promote";
 import { insertRelatedLink } from "./utils/insertRelatedLink";
@@ -375,6 +380,17 @@ export default class VaultSearchPlugin extends Plugin {
                 }
             }),
         );
+
+        // 044 D1: file-explorer multi-selection. Obsidian fires `files-menu`
+        // only for two or more selected entries (a single one is `file-menu`
+        // above). Desktop only: mobile has no multi-select.
+        if (!Platform.isMobile) {
+            this.registerEvent(
+                this.app.workspace.on("files-menu", (menu: Menu, files: TAbstractFile[]) => {
+                    this.buildSelectionMenu(menu, files);
+                }),
+            );
+        }
 
         this.addCommand({
             id: "global-discover",
@@ -823,6 +839,169 @@ export default class VaultSearchPlugin extends Plugin {
         if (results.length > shown.length) {
             new Notice(t.noticeResultsCanvasTruncated(shown.length, results.length));
         }
+        new Notice(t.noticeResultsCanvasCreated(path));
+    }
+
+    // ── Multi-selection (044) ──────────────────────────
+
+    /** 044 D1: menu items for a file-explorer multi-selection. One note left
+     *  after dropping folders and other files → description only. */
+    private buildSelectionMenu(menu: Menu, files: TAbstractFile[]): void {
+        const plan = planSelection(files.map((f) => ({
+            path: f.path,
+            isFile: f instanceof TFile,
+            extension: f instanceof TFile ? f.extension : "",
+        })));
+        if (plan.notes.length === 0) return;
+        if (this.settings.enableAICuration) {
+            menu.addItem((item) => {
+                item.setTitle(t.menuSelDesc)
+                    .setIcon("sparkles")
+                    .onClick(() => this.describeSelection(plan));
+            });
+        }
+        if (!plan.showMulti) return;
+        if (plan.showPath && this.store) {
+            menu.addItem((item) => {
+                item.setTitle(t.menuSelPath)
+                    .setIcon("route")
+                    .onClick(() => {
+                        if (plan.skipped > 0) new Notice(t.selectionSkipped(plan.skipped));
+                        const [a, b] = this.selectionFiles(plan);
+                        if (!a || !b) return;
+                        void this.generateSemanticPathBetween(a, b);
+                    });
+            });
+        }
+        if (this.settings.enableAICuration && this.store) {
+            menu.addItem((item) => {
+                item.setTitle(t.menuSelMoc)
+                    .setIcon("list")
+                    .onClick(() => void this.mocFromSelection(plan));
+            });
+        }
+        menu.addItem((item) => {
+            item.setTitle(t.menuSelCanvas)
+                .setIcon("layout-dashboard")
+                .onClick(() => void this.canvasFromSelection(plan));
+        });
+    }
+
+    /** The plan's notes as files, in plan order (sorted by path). */
+    private selectionFiles(plan: SelectionPlan): TFile[] {
+        const out: TFile[] = [];
+        for (const p of plan.notes) {
+            const f = this.app.vault.getAbstractFileByPath(p);
+            if (f instanceof TFile) out.push(f);
+        }
+        return out;
+    }
+
+    /** Title shown for a note: indexed title, else the file name. */
+    private selectionTitle(f: TFile): string {
+        return this.store?.getNote(f.path)?.title ?? f.basename;
+    }
+
+    /** 044 D2: regenerate each selected note's description. Only `targets`
+     *  go to the generator: a note missing from `expected` skips the
+     *  write-time check, so a structured description would be overwritten. */
+    private describeSelection(plan: SelectionPlan): void {
+        if (plan.skipped > 0) new Notice(t.selectionSkipped(plan.skipped));
+        if (plan.overCap) {
+            new Notice(t.selectionOverCap(plan.notes.length, SELECTION_CAP));
+            return;
+        }
+        const { targets, overwriteCount, skippedNonString } = classifyDescriptionTargets(
+            this.selectionFiles(plan).map((f) => ({
+                path: f.path,
+                description: this.app.metadataCache.getFileCache(f)?.frontmatter?.description as unknown,
+            })),
+        );
+        if (skippedNonString > 0) new Notice(t.descSkippedNonString(skippedNonString));
+        if (targets.length === 0) return;
+        const files = targets
+            .map((x) => this.app.vault.getAbstractFileByPath(x.path))
+            .filter((f): f is TFile => f instanceof TFile);
+        const expected = new Map(targets.map((x) => [x.path, x.expected]));
+        const run = () => void this.descGenerator.generateForFiles(files, expected);
+        if (overwriteCount > 0) {
+            new ConfirmModal(this.app, t.descConfirmOverwrite(targets.length, overwriteCount), run).open();
+        } else {
+            run();
+        }
+    }
+
+    /** 044 D3: semantic path between two picked notes. Both ends must be
+     *  indexed; otherwise buildSemanticPathCanvas would report "not
+     *  connected", which is the wrong reason. */
+    private async generateSemanticPathBetween(a: TFile, b: TFile): Promise<void> {
+        const store = this.store;
+        if (!store) {
+            new Notice(t.noticeIndexEmpty);
+            return;
+        }
+        for (const f of [a, b]) {
+            const note = store.getNote(f.path);
+            if (!note || note.bodyVec.length === 0) {
+                new Notice(t.notIndexed);
+                return;
+            }
+        }
+        await this.buildSemanticPathCanvas(a, b);
+    }
+
+    /** 044 D4: MOC from the picked notes. Unindexed notes are dropped up
+     *  front so every size threshold counts indexed notes. */
+    private async mocFromSelection(plan: SelectionPlan): Promise<void> {
+        if (plan.skipped > 0) new Notice(t.selectionSkipped(plan.skipped));
+        const store = this.store;
+        if (!store) {
+            new Notice(t.noticeIndexEmpty);
+            return;
+        }
+        const files = this.selectionFiles(plan);
+        const indexed = files.filter((f) => {
+            const note = store.getNote(f.path);
+            return !!note && note.bodyVec.length > 0;
+        });
+        const unindexed = files.length - indexed.length;
+        if (unindexed > 0) new Notice(t.mocSkippedUnindexed(unindexed));
+        if (indexed.length === 0) {
+            new Notice(t.mocNoResults);
+            return;
+        }
+        const tier = this.tierResolver();
+        const items = indexed
+            .map((f) => ({ path: f.path, title: this.selectionTitle(f), tags: [], score: 0, tier: tier(f.path) }))
+            .sort((x, y) => x.title.localeCompare(y.title));
+        await runMocFlow({ app: this.app, store, settings: this.settings }, items, { kind: "selection" });
+    }
+
+    /** 044 D5: the picked notes as a star canvas. Needs no index (file
+     *  nodes only), so unindexed notes stay in. */
+    private async canvasFromSelection(plan: SelectionPlan): Promise<void> {
+        if (plan.skipped > 0) new Notice(t.selectionSkipped(plan.skipped));
+        if (plan.overCap) {
+            new Notice(t.selectionOverCap(plan.notes.length, SELECTION_CAP));
+            return;
+        }
+        const tier = this.tierResolver();
+        const items = this.selectionFiles(plan)
+            .map((f) => ({ path: f.path, title: this.selectionTitle(f) }))
+            .sort((x, y) => x.title.localeCompare(y.title))
+            .map((x) => ({ path: x.path, tier: tier(x.path), score: 0 }));
+        if (items.length === 0) return;
+        const label = t.selectionLabel(items.length);
+        const canvas = buildSelectionCanvas(label, items);
+        const { folder, existingNames } = await this.resolveCanvasFolder();
+        const stamp = window.moment().format("YYYYMMDD-HHmmss");
+        const name = resultsCanvasFileName(
+            normalizePath(sanitizeQueryBasename(label)),
+            stamp,
+            existingNames,
+            "selection",
+        );
+        const path = await this.writeAndOpenCanvas(folder, name, canvas);
         new Notice(t.noticeResultsCanvasCreated(path));
     }
 
