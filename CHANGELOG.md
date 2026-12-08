@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.16.0 — 2026-12-08
+
+### Added
+- **Work on several notes at once from the file explorer.** Select notes with Cmd/Ctrl-click or Shift-click, then right-click:
+  - **VC: Generate descriptions for selected notes** writes a description for each note, up to 12 at a time. Notes that already have a description are rewritten too, but you are asked first. A description that is a list or a number is left alone.
+  - **VC: Semantic path between these two notes** appears when exactly two notes are selected and draws the path between them straight away, without asking for the second note.
+  - **VC: Generate MOC from selected notes** builds a MOC from just those notes, grouped by topic and listed by title. Notes that are not indexed yet are left out, and you are told how many.
+  - **VC: Export selected notes to Canvas** lays the notes out around a center card, up to 12 at a time.
+- **Folders and other files in the selection are skipped**, with a notice saying how many. Generating descriptions and the MOC need AI curation turned on, as they do elsewhere.
+
 ## 1.15.2 — 2026-10-30
 
 ### Fixed
