@@ -102,6 +102,23 @@ export interface Locale {
     cmdDescActive: string;
     cmdDescSelected: string;
     menuDescGenerate: string;
+    menuSelDesc: string;
+    menuSelPath: string;
+    menuSelMoc: string;
+    menuSelCanvas: string;
+    selectionSkipped: (n: number) => string;
+    selectionOverCap: (n: number, cap: number) => string;
+    selectionLabel: (n: number) => string;
+    descConfirmOverwrite: (n: number, m: number) => string;
+    descSkippedNonString: (n: number) => string;
+    confirmOk: string;
+    confirmCancel: string;
+    mocTitleSelection: (n: number) => string;
+    mocDescSelection: (n: number) => string;
+    mocDescSelectionFlat: (n: number) => string;
+    mocSkippedUnindexed: (n: number) => string;
+    mocSelectionTooFew: (n: number) => string;
+    mocSelectionTooMany: (n: number) => string;
     menuFindSimilar: string;
     btnDescGenerate: string;
     llmNotReady: (reason: string) => string;
@@ -417,6 +434,23 @@ const en: Locale = {
     cmdDescActive: "Generate description for active note",
     cmdDescSelected: "Generate descriptions for current results",
     menuDescGenerate: "VC: Generate description",
+    menuSelDesc: "VC: Generate descriptions for selected notes",
+    menuSelPath: "VC: Semantic path between these two notes",
+    menuSelMoc: "VC: Generate MOC from selected notes",
+    menuSelCanvas: "VC: Export selected notes to Canvas",
+    selectionSkipped: (n) => `Skipped ${n} folder(s) or non-note file(s)`,
+    selectionOverCap: (n, cap) => `Up to ${cap} notes at a time; ${n} selected`,
+    selectionLabel: (n) => `${n} selected notes`,
+    descConfirmOverwrite: (n, m) => `Generate descriptions for ${n} notes? ${m} already have one and will be overwritten.`,
+    descSkippedNonString: (n) => `Skipped ${n} note(s) whose description is not text`,
+    confirmOk: "OK",
+    confirmCancel: "Cancel",
+    mocTitleSelection: (n) => `MOC: ${n} selected notes`,
+    mocDescSelection: (n) => `Topic-grouped MOC from ${n} selected notes`,
+    mocDescSelectionFlat: (n) => `From ${n} selected notes`,
+    mocSkippedUnindexed: (n) => `${n} note(s) not indexed yet; left out of the MOC`,
+    mocSelectionTooFew: (n) => `Only ${n} indexed note(s), fewer than 5; generating a simple MOC instead`,
+    mocSelectionTooMany: (n) => `${n} indexed notes; a MOC takes up to 100`,
     menuFindSimilar: "VC: Find similar notes",
     btnDescGenerate: "Generate description",
     llmNotReady: (reason) => `Cannot reach the AI curation server: ${reason}`,
@@ -763,6 +797,23 @@ const zhTW: Locale = {
     cmdDescActive: "為當前筆記生成 description",
     cmdDescSelected: "為目前結果生成 description",
     menuDescGenerate: "VC: 生成 description",
+    menuSelDesc: "VC: 為選取的筆記生成 description",
+    menuSelPath: "VC: 兩篇之間的語意路徑",
+    menuSelMoc: "VC: 用選取的筆記生成 MOC",
+    menuSelCanvas: "VC: 選取的筆記匯出成 Canvas",
+    selectionSkipped: (n) => `已略過 ${n} 個資料夾或非筆記檔`,
+    selectionOverCap: (n, cap) => `一次最多 ${cap} 篇，目前選了 ${n} 篇`,
+    selectionLabel: (n) => `選取的 ${n} 篇筆記`,
+    descConfirmOverwrite: (n, m) => `將為 ${n} 篇生成 description，其中 ${m} 篇已有，會被覆蓋。`,
+    descSkippedNonString: (n) => `${n} 篇的 description 不是文字，已略過`,
+    confirmOk: "確定",
+    confirmCancel: "取消",
+    mocTitleSelection: (n) => `MOC：選取的 ${n} 篇筆記`,
+    mocDescSelection: (n) => `主題分群的 MOC，來自選取的 ${n} 篇筆記`,
+    mocDescSelectionFlat: (n) => `來自選取的 ${n} 篇筆記`,
+    mocSkippedUnindexed: (n) => `${n} 篇尚未索引，未放進 MOC`,
+    mocSelectionTooFew: (n) => `只有 ${n} 篇已索引，少於 5 篇，改產生簡單版 MOC`,
+    mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
     menuFindSimilar: "VC: 尋找相似筆記",
     btnDescGenerate: "生成 description",
     llmNotReady: (reason) => `無法連線 AI 整理伺服器：${reason}`,
@@ -1112,6 +1163,23 @@ const zhCN: Locale = {
     cmdDescActive: "为当前笔记生成 description",
     cmdDescSelected: "为当前结果生成 description",
     menuDescGenerate: "VC: 生成 description",
+    menuSelDesc: "VC: 为选取的笔记生成 description",
+    menuSelPath: "VC: 两篇之间的语义路径",
+    menuSelMoc: "VC: 用选取的笔记生成 MOC",
+    menuSelCanvas: "VC: 选取的笔记导出为 Canvas",
+    selectionSkipped: (n) => `已跳过 ${n} 个文件夹或非笔记文件`,
+    selectionOverCap: (n, cap) => `一次最多 ${cap} 篇，当前选了 ${n} 篇`,
+    selectionLabel: (n) => `选取的 ${n} 篇笔记`,
+    descConfirmOverwrite: (n, m) => `将为 ${n} 篇生成 description，其中 ${m} 篇已有，会被覆盖。`,
+    descSkippedNonString: (n) => `${n} 篇的 description 不是文本，已跳过`,
+    confirmOk: "确定",
+    confirmCancel: "取消",
+    mocTitleSelection: (n) => `MOC：选取的 ${n} 篇笔记`,
+    mocDescSelection: (n) => `主题分群的 MOC，来自选取的 ${n} 篇笔记`,
+    mocDescSelectionFlat: (n) => `来自选取的 ${n} 篇笔记`,
+    mocSkippedUnindexed: (n) => `${n} 篇尚未索引，未放进 MOC`,
+    mocSelectionTooFew: (n) => `只有 ${n} 篇已索引，少于 5 篇，改为生成简单版 MOC`,
+    mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
     menuFindSimilar: "VC: 查找相似笔记",
     btnDescGenerate: "生成 description",
     llmNotReady: (reason) => `无法连接 AI 整理服务器：${reason}`,
