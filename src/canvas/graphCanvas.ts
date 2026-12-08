@@ -255,12 +255,41 @@ export function buildResultsCanvas(
     if (results.length === 0) {
         throw new Error("buildResultsCanvas: results must be non-empty (caller guards zero results)");
     }
+    return buildStarCanvas(
+        `${djb2Hex(`q:${query}`)}-0`,
+        markdownSafeQuery(query),
+        results,
+        (r) => formatScore(r.score),
+    );
+}
 
-    const centerId = `${djb2Hex(`q:${query}`)}-0`;
+/** 044 D5: the user's own multi-selection as the same star. The center is
+ *  our own label (no 🔍, no code fence) and edges carry no score — a
+ *  selection has no relevance ranking. Callers pass items in display order
+ *  (by title). */
+export function buildSelectionCanvas(
+    centerLabel: string,
+    items: GraphNeighborInput[],
+): CanvasJson {
+    if (items.length === 0) {
+        throw new Error("buildSelectionCanvas: items must be non-empty (caller guards empty selections)");
+    }
+    return buildStarCanvas(`${djb2Hex(`sel:${centerLabel}`)}-0`, centerLabel, items, null);
+}
+
+/** Shared star layout: green text center, items radial from 12 o'clock in
+ *  the given order, green center edges without arrows. `edgeLabel` null →
+ *  edges carry no `label` field at all. */
+function buildStarCanvas(
+    centerId: string,
+    centerText: string,
+    items: GraphNeighborInput[],
+    edgeLabel: ((r: GraphNeighborInput) => string) | null,
+): CanvasJson {
     const nodes: (CanvasFileNode | CanvasTextNode)[] = [{
         id: centerId,
         type: "text",
-        text: markdownSafeQuery(query),
+        text: centerText,
         x: -CENTER_W / 2,
         y: -CENTER_H / 2,
         width: CENTER_W,
@@ -268,11 +297,11 @@ export function buildResultsCanvas(
         color: COLOR_CENTER,
     }];
 
-    const { positions, sides } = layoutRadial(results.length);
+    const { positions, sides } = layoutRadial(items.length);
     const edges: CanvasEdge[] = [];
 
-    for (let i = 0; i < results.length; i++) {
-        const r = results[i];
+    for (let i = 0; i < items.length; i++) {
+        const r = items[i];
         const nodeId = `${djb2Hex(r.path)}-${i + 1}`;
         const node: CanvasFileNode = {
             id: nodeId,
@@ -286,7 +315,7 @@ export function buildResultsCanvas(
         if (r.tier === "cold") node.color = COLOR_COLD;
         nodes.push(node);
 
-        edges.push({
+        const edge: CanvasEdge = {
             id: `e-${nodeId}`,
             fromNode: centerId,
             toNode: nodeId,
@@ -295,8 +324,9 @@ export function buildResultsCanvas(
             fromEnd: "none",
             toEnd: "none",
             color: COLOR_RELEVANCE,
-            label: formatScore(r.score),
-        });
+        };
+        if (edgeLabel) edge.label = edgeLabel(r);
+        edges.push(edge);
     }
 
     return { nodes, edges };
@@ -325,13 +355,15 @@ export function sanitizeQueryBasename(query: string): string {
 
 /** Results-canvas naming — mirrors graphCanvasFileName's stamp format but
  *  with a `search` marker (red team W5: reusing the `graph` marker would
- *  mislabel the artifact). */
+ *  mislabel the artifact). 044 D5: multi-selection canvases pass
+ *  `"selection"`. */
 export function resultsCanvasFileName(
     queryBasename: string,
     stamp: string,
     existingNames: Set<string>,
+    marker = "search",
 ): string {
-    const base = `${queryBasename} · search · ${stamp}`;
+    const base = `${queryBasename} · ${marker} · ${stamp}`;
     let name = `${base}.canvas`;
     for (let n = 2; existingNames.has(name); n++) {
         name = `${base}-${n}.canvas`;

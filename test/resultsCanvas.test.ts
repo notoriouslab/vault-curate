@@ -6,6 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     buildResultsCanvas,
+    buildSelectionCanvas,
     buildGraphCanvas,
     markdownSafeQuery,
     sanitizeQueryBasename,
@@ -106,5 +107,49 @@ describe('sanitizeQueryBasename / resultsCanvasFileName', () => {
         const existing = new Set(['q · search · 2026-08-06 1200.canvas']);
         expect(resultsCanvasFileName('q', '2026-08-06 1200', existing))
             .toBe('q · search · 2026-08-06 1200-2.canvas');
+    });
+});
+
+describe('buildSelectionCanvas（044 D5，A3）', () => {
+    it('N 篇 → N+1 節點；中心就是傳入文字（無 🔍、無反引號）；邊沒有 label', () => {
+        const c = buildSelectionCanvas('選取的 3 篇筆記', mkResults(3));
+        expect(c.nodes).toHaveLength(4);
+        const center = c.nodes.find(n => n.type === 'text');
+        expect(center && 'text' in center ? center.text : null).toBe('選取的 3 篇筆記');
+        expect(c.edges).toHaveLength(3);
+        for (const e of c.edges) {
+            expect('label' in e).toBe(false);
+            expect(e.color).toBe(COLOR_RELEVANCE);
+            expect(e.fromEnd).toBe('none');
+            expect(e.toEnd).toBe('none');
+        }
+    });
+    it('cold 帶青色，節點照傳入順序從 12 點鐘排', () => {
+        const items = mkResults(3);
+        const c = buildSelectionCanvas('x', items);
+        const files = c.nodes.filter(n => n.type === 'file');
+        expect(files.map(n => ('file' in n ? n.file : null))).toEqual(items.map(r => r.path));
+        expect(files[2].color).toBe(COLOR_COLD);
+        expect(files[0].color).toBeUndefined();
+    });
+    it('與搜尋結果 Canvas 同排版：檔案節點座標一致', () => {
+        const items = mkResults(5);
+        const sel = buildSelectionCanvas('x', items).nodes.filter(n => n.type === 'file');
+        const res = buildResultsCanvas('x', items).nodes.filter(n => n.type === 'file');
+        expect(sel.map(n => [n.x, n.y])).toEqual(res.map(n => [n.x, n.y]));
+    });
+    it('空選取 throw', () => {
+        expect(() => buildSelectionCanvas('x', [])).toThrow(/non-empty/);
+    });
+});
+
+describe('resultsCanvasFileName marker（044 D5，A4）', () => {
+    it('selection 標記', () => {
+        expect(resultsCanvasFileName('x', '20261208-120000', new Set(), 'selection'))
+            .toBe('x · selection · 20261208-120000.canvas');
+    });
+    it('不給標記時與原本相同', () => {
+        expect(resultsCanvasFileName('x', '20261208-120000', new Set()))
+            .toBe('x · search · 20261208-120000.canvas');
     });
 });
