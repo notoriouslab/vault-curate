@@ -175,3 +175,44 @@ describe('batch write guard backstop (040 review)', () => {
         expect(res.skipped).toBe(1);
     });
 });
+
+describe('a note that throws outside the LLM call (044 T6 review)', () => {
+    const gone = (path: string) => async (f: TFile) => {
+        if (f.path === path) throw new Error(`ENOENT: no such file, open '${path}'`);
+        return 'body text';
+    };
+
+    it('counts it as failed and goes on with the rest of the batch', async () => {
+        const { gen, g } = makeGenerator();
+        g.plugin.app.vault.cachedRead = gone('b.md');
+        vi.spyOn(g, 'callLLM').mockResolvedValue({ description: 'Alpha covers the plan. It ends well.' });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const done = vi.spyOn(t, 'descBatchDone');
+        const res = await gen.generateForFiles([makeFile('a.md'), makeFile('b.md'), makeFile('c.md')]);
+        expect(res.ok).toBe(2);
+        expect(res.failed).toBe(1);
+        expect([...res.okPaths]).toEqual(['a.md', 'c.md']);
+        expect(done).toHaveBeenCalledWith(2, 1, "ENOENT: no such file, open 'b.md'");
+        done.mockRestore();
+    });
+
+    it('hides the progress notice and lets the note be retried', async () => {
+        const { gen, g } = makeGenerator();
+        g.plugin.app.vault.cachedRead = gone('a.md');
+        vi.spyOn(g, 'callLLM').mockResolvedValue({ description: 'Alpha covers the plan. It ends well.' });
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        const { Notice } = await import('obsidian');
+        const hide = vi.spyOn(Notice.prototype, 'hide');
+        await gen.generateForFiles([makeFile('a.md')]);
+        expect(hide).toHaveBeenCalled();
+        hide.mockRestore();
+        expect(g.inflight.has('a.md')).toBe(false);
+    });
+
+    it('makes the single-note path return false instead of rejecting', async () => {
+        const { gen, g } = makeGenerator();
+        g.plugin.app.vault.cachedRead = gone('a.md');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await expect(gen.generateForActiveNote(makeFile('a.md'))).resolves.toBe(false);
+    });
+});

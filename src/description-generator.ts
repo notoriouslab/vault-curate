@@ -125,17 +125,22 @@ export class DescriptionGenerator {
         let ok = 0;
         let failed = 0;
         let skipped = 0;
-        for (let i = 0; i < files.length; i++) {
-            const outcome = await this.runOne(files[i], /*silent=*/true, expected?.get(files[i].path));
-            if (outcome === "ok") {
-                ok++;
-                okPaths.add(files[i].path);
-            } else if (outcome === "skipped") skipped++;
-            else failed++;
-            progress.setMessage(t.descGenerating(i + 1, files.length));
-            await new Promise(r => window.setTimeout(r, 0));
+        try {
+            for (let i = 0; i < files.length; i++) {
+                // runOne reports its own errors as "failed" (044 T6 review),
+                // so one note moved or deleted mid-batch no longer stops the rest.
+                const outcome = await this.runOne(files[i], /*silent=*/true, expected?.get(files[i].path));
+                if (outcome === "ok") {
+                    ok++;
+                    okPaths.add(files[i].path);
+                } else if (outcome === "skipped") skipped++;
+                else failed++;
+                progress.setMessage(t.descGenerating(i + 1, files.length));
+                await new Promise(r => window.setTimeout(r, 0));
+            }
+        } finally {
+            progress.hide();
         }
-        progress.hide();
         new Notice(t.descBatchDone(ok, failed, this.lastFailureReason), 8000);
         return { ok, failed, skipped, okPaths };
     }
@@ -271,6 +276,15 @@ export class DescriptionGenerator {
 
             if (!silent) new Notice(t.descGeneratedOne(file.basename));
             return "ok";
+        } catch (e) {
+            // Anything the steps above did not catch: the note was moved or
+            // deleted (cachedRead), or an unexpected shape in its metadata.
+            // Report it like an LLM failure instead of rejecting, so a batch
+            // goes on with the next note (044 T6 review).
+            console.warn(`vault-curate: description failed for ${file.path}`, e);
+            this.lastFailureReason = llmFailureReason(e);
+            if (!silent) new Notice(t.descLlmFailed(file.basename, this.lastFailureReason));
+            return "failed";
         } finally {
             progress?.hide();
             this.inflight.delete(file.path);
