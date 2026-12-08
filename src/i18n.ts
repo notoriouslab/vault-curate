@@ -119,6 +119,8 @@ export interface Locale {
     mocSkippedUnindexed: (n: number) => string;
     mocSelectionTooFew: (n: number) => string;
     mocSelectionTooMany: (n: number) => string;
+    selectionCanvasFailed: string;
+    selectionGone: string;
     menuFindSimilar: string;
     btnDescGenerate: string;
     llmNotReady: (reason: string) => string;
@@ -451,6 +453,8 @@ const en: Locale = {
     mocSkippedUnindexed: (n) => `${n} note(s) not indexed yet; left out of the MOC`,
     mocSelectionTooFew: (n) => `Only ${n} indexed note(s), fewer than 5; generating a simple MOC instead`,
     mocSelectionTooMany: (n) => `${n} indexed notes; a MOC takes up to 100`,
+    selectionCanvasFailed: "Vault Curate: Couldn't write the canvas file. See the console for details.",
+    selectionGone: "Some selected notes were moved or deleted. Select them again.",
     menuFindSimilar: "VC: Find similar notes",
     btnDescGenerate: "Generate description",
     llmNotReady: (reason) => `Cannot reach the AI curation server: ${reason}`,
@@ -814,6 +818,8 @@ const zhTW: Locale = {
     mocSkippedUnindexed: (n) => `${n} 篇尚未索引，未放進 MOC`,
     mocSelectionTooFew: (n) => `只有 ${n} 篇已索引，少於 5 篇，改產生簡單版 MOC`,
     mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
+    selectionCanvasFailed: "Vault Curate：Canvas 寫入失敗，詳見 console。",
+    selectionGone: "選取的筆記有的已移動或刪除，請重新選取。",
     menuFindSimilar: "VC: 尋找相似筆記",
     btnDescGenerate: "生成 description",
     llmNotReady: (reason) => `無法連線 AI 整理伺服器：${reason}`,
@@ -1180,6 +1186,8 @@ const zhCN: Locale = {
     mocSkippedUnindexed: (n) => `${n} 篇尚未索引，未放进 MOC`,
     mocSelectionTooFew: (n) => `只有 ${n} 篇已索引，少于 5 篇，改为生成简单版 MOC`,
     mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
+    selectionCanvasFailed: "Vault Curate：Canvas 写入失败，详见 console。",
+    selectionGone: "选取的笔记有的已移动或删除，请重新选取。",
     menuFindSimilar: "VC: 查找相似笔记",
     btnDescGenerate: "生成 description",
     llmNotReady: (reason) => `无法连接 AI 整理服务器：${reason}`,

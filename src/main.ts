@@ -868,7 +868,10 @@ export default class VaultSearchPlugin extends Plugin {
                     .onClick(() => {
                         if (plan.skipped > 0) new Notice(t.selectionSkipped(plan.skipped));
                         const [a, b] = this.selectionFiles(plan);
-                        if (!a || !b) return;
+                        if (!a || !b) {
+                            new Notice(t.selectionGone);
+                            return;
+                        }
                         void this.generateSemanticPathBetween(a, b);
                     });
             });
@@ -990,19 +993,29 @@ export default class VaultSearchPlugin extends Plugin {
             .map((f) => ({ path: f.path, title: this.selectionTitle(f) }))
             .sort((x, y) => x.title.localeCompare(y.title))
             .map((x) => ({ path: x.path, tier: tier(x.path), score: 0 }));
-        if (items.length === 0) return;
+        if (items.length === 0) {
+            new Notice(t.selectionGone);
+            return;
+        }
         const label = t.selectionLabel(items.length);
         const canvas = buildSelectionCanvas(label, items);
-        const { folder, existingNames } = await this.resolveCanvasFolder();
-        const stamp = window.moment().format("YYYYMMDD-HHmmss");
-        const name = resultsCanvasFileName(
-            normalizePath(sanitizeQueryBasename(label)),
-            stamp,
-            existingNames,
-            "selection",
-        );
-        const path = await this.writeAndOpenCanvas(folder, name, canvas);
-        new Notice(t.noticeResultsCanvasCreated(path));
+        try {
+            const { folder, existingNames } = await this.resolveCanvasFolder();
+            const stamp = window.moment().format("YYYYMMDD-HHmmss");
+            const name = resultsCanvasFileName(
+                normalizePath(sanitizeQueryBasename(label)),
+                stamp,
+                existingNames,
+                "selection",
+            );
+            const path = await this.writeAndOpenCanvas(folder, name, canvas);
+            new Notice(t.noticeResultsCanvasCreated(path));
+        } catch (e) {
+            // Bad folder setting, disk failure: say so instead of an
+            // unhandled rejection (same as buildSemanticPathCanvas).
+            console.error("vault-curate: selection canvas write failed", e);
+            new Notice(t.selectionCanvasFailed);
+        }
     }
 
     /** Generate an editable .canvas neighborhood graph for `file` and open
