@@ -914,8 +914,13 @@ export default class VaultSearchPlugin extends Plugin {
             new Notice(t.selectionOverCap(plan.notes.length, SELECTION_CAP));
             return;
         }
+        const picked = this.selectionFiles(plan);
+        if (picked.length === 0) {
+            new Notice(t.selectionGone);
+            return;
+        }
         const { targets, overwriteCount, skippedNonString } = classifyDescriptionTargets(
-            this.selectionFiles(plan).map((f) => ({
+            picked.map((f) => ({
                 path: f.path,
                 description: this.app.metadataCache.getFileCache(f)?.frontmatter?.description as unknown,
             })),
