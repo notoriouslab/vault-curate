@@ -50,6 +50,9 @@ export interface GenerateMocParams {
     settings: VaultSearchSettings;
     onStage?: (stage: "clustering" | "naming", current: number, total: number) => void;
     cancelled?: { value: boolean };
+    /** 044 D4: "title" orders each group by note title (multi-selection has
+     *  no relevance score); default "score" keeps the search ordering. */
+    order?: "score" | "title";
 }
 
 /**
@@ -57,7 +60,7 @@ export interface GenerateMocParams {
  * route to the v0.3.0 flat MOC path when thrown.
  */
 export async function generateMocGrouped(params: GenerateMocParams): Promise<MocGroupedResult> {
-    const { notes, query, settings, onStage, cancelled } = params;
+    const { notes, query, settings, onStage, cancelled, order = "score" } = params;
 
     onStage?.("clustering", 0, notes.length);
     const embeddings = notes.map(n => n.embedding);
@@ -68,9 +71,14 @@ export async function generateMocGrouped(params: GenerateMocParams): Promise<Moc
         throw new FallbackToFlatError();
     }
 
-    // Sort each cluster's note indices by original score, descending
+    // Sort each cluster's note indices: by original score, descending, or
+    // by title for a multi-selection (044 D4).
     for (const cluster of clusters) {
-        cluster.noteIndices.sort((a, b) => notes[b].score - notes[a].score);
+        if (order === "title") {
+            cluster.noteIndices.sort((a, b) => notes[a].title.localeCompare(notes[b].title));
+        } else {
+            cluster.noteIndices.sort((a, b) => notes[b].score - notes[a].score);
+        }
     }
 
     const nonNoise = clusters.filter(c => c.label !== -1);
@@ -206,22 +214,31 @@ function createMiscellaneousCluster(noise: Cluster): NamedCluster {
  * Render a `MocGroupedResult` into a complete markdown document.
  * The `notes` array must be the same one passed to `generateMocGrouped`
  * (cluster `noteIndices` reference into it).
+ *
+ * 044 D4: `label` is given only for a multi-selection MOC. It
+ * replaces the query-based title and description, and the frontmatter says
+ * `source: selection` instead of `source_query`. Without it the output is
+ * exactly the search/Discover MOC.
  */
-export function renderMocGrouped(result: MocGroupedResult, notes: NoteForMoc[]): string {
+export function renderMocGrouped(
+    result: MocGroupedResult,
+    notes: NoteForMoc[],
+    label?: { title: string; description: string },
+): string {
     const { clusters, miscellaneous, totalNotes, query } = result;
     const clusterCount = clusters.length + (miscellaneous && miscellaneous.noteIndices.length > 0 ? 1 : 0);
 
     const lines: string[] = [
         "---",
         `pubDate: "${formatLocalDateTime(new Date())}"`,
-        `description: ${JSON.stringify(t.mocGroupedDescription(query))}`,
-        `source_query: ${JSON.stringify(query)}`,
+        `description: ${JSON.stringify(label ? label.description : t.mocGroupedDescription(query))}`,
+        label ? "source: selection" : `source_query: ${JSON.stringify(query)}`,
         "moc_version: 2",
         `cluster_count: ${clusterCount}`,
         `total_notes: ${totalNotes}`,
         "---",
         "",
-        `# ${t.mocTitleSearch(query)}`,
+        `# ${label ? label.title : t.mocTitleSearch(query)}`,
         "",
     ];
 
