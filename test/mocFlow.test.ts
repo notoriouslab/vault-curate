@@ -334,3 +334,17 @@ describe('044 dogfood fixes', () => {
         expect(calls.at(-1)?.[3]).toEqual({ timeoutMs: 60000 });
     });
 });
+
+describe('flat MOC write failure (044, before ship)', () => {
+    it('says so instead of rejecting; no created notice, nothing opened', async () => {
+        const w = world(['a.md', 'b.md', 'c.md']);
+        (w.ctx.app.vault as { create: unknown }).create = async () => { throw new Error('disk full'); };
+        const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await expect(runMocFlow(w.ctx, three, { kind: 'selection' })).resolves.toBeUndefined();
+        expect(notices).toContain(t.mocWriteFailed);
+        expect(notices).not.toContain(t.mocCreated('MOC-20261208-1200.md'));
+        expect(w.opened).toEqual([]);
+        expect(err).toHaveBeenCalled();
+        err.mockRestore();
+    });
+});

@@ -121,6 +121,7 @@ export interface Locale {
     mocSelectionTooMany: (n: number) => string;
     selectionCanvasFailed: string;
     selectionGone: string;
+    mocWriteFailed: string;
     menuFindSimilar: string;
     btnDescGenerate: string;
     llmNotReady: (reason: string) => string;
@@ -456,6 +457,7 @@ const en: Locale = {
     mocSelectionTooMany: (n) => `${n} indexed notes; a MOC takes up to 100`,
     selectionCanvasFailed: "Vault Curate: Couldn't write the canvas file. See the console for details.",
     selectionGone: "Some selected notes were moved or deleted. Select them again.",
+    mocWriteFailed: "Vault Curate: Couldn't write the MOC file. See the console for details.",
     menuFindSimilar: "VC: Find similar notes",
     btnDescGenerate: "Generate description",
     llmNotReady: (reason) => `Cannot reach the AI curation server: ${reason}`,
@@ -822,6 +824,7 @@ const zhTW: Locale = {
     mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
     selectionCanvasFailed: "Vault Curate：Canvas 寫入失敗，詳見 console。",
     selectionGone: "選取的筆記有的已移動或刪除，請重新選取。",
+    mocWriteFailed: "Vault Curate：MOC 寫入失敗，詳見 console。",
     menuFindSimilar: "VC: 尋找相似筆記",
     btnDescGenerate: "生成 description",
     llmNotReady: (reason) => `無法連線 AI 整理伺服器：${reason}`,
@@ -1191,6 +1194,7 @@ const zhCN: Locale = {
     mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
     selectionCanvasFailed: "Vault Curate：Canvas 写入失败，详见 console。",
     selectionGone: "选取的笔记有的已移动或删除，请重新选取。",
+    mocWriteFailed: "Vault Curate：MOC 写入失败，详见 console。",
     menuFindSimilar: "VC: 查找相似笔记",
     btnDescGenerate: "生成 description",
     llmNotReady: (reason) => `无法连接 AI 整理服务器：${reason}`,

@@ -13,6 +13,7 @@
 ### Fixed
 - **MOC file names use your local date.** A MOC made after midnight but before the UTC date changed was named after the previous day.
 - **Each note in a simple MOC stays one list item.** The preview of a note with several paragraphs used to break out of the list.
+- **A simple MOC that cannot be written now says so.** It used to fail silently, with the error only in the developer console.
 - **Slower AI curation models get to name every MOC group.** Naming a group now waits up to 60 seconds instead of 30; a large local model could take longer and the group got a generic name.
 
 ## 1.15.2 — 2026-10-30

@@ -294,13 +294,21 @@ async function buildFlatMoc(ctx: MocContext, items: MocItem[], source: MocSource
         }
     }
 
-    // Write file
+    // Write and open. Callers fire this without awaiting (`void`), so a
+    // disk error would otherwise be an unhandled rejection with no notice
+    // (044 backlog item, fixed before ship).
     const content = lines.join("\n");
-    const existingFile = app.vault.getAbstractFileByPath(fileName);
-    if (existingFile instanceof TFile) {
-        await app.vault.modify(existingFile, content);
-    } else {
-        await app.vault.create(fileName, content);
+    try {
+        const existingFile = app.vault.getAbstractFileByPath(fileName);
+        if (existingFile instanceof TFile) {
+            await app.vault.modify(existingFile, content);
+        } else {
+            await app.vault.create(fileName, content);
+        }
+    } catch (e) {
+        console.error("vault-curate: flat MOC write failed", e);
+        new Notice(t.mocWriteFailed);
+        return;
     }
 
     new Notice(t.mocCreated(fileName));
