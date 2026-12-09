@@ -23,13 +23,16 @@ vi.mock('../src/utils', async (orig) => ({
     ...(await orig<object>()),
     requestLlmJson: vi.fn().mockRejectedValue(new Error('naming offline')),
 }));
-const clusterState: { clusters: { label: number; noteIndices: number[] }[]; degenerate: boolean } = {
+const clusterState: { clusters: { label: number; noteIndices: number[] }[]; degenerate: boolean; throws?: boolean } = {
     clusters: [],
     degenerate: false,
 };
 vi.mock('../src/clustering', async (orig) => ({
     ...(await orig<object>()),
-    clusterEmbeddings: () => clusterState.clusters.map(c => ({ ...c, noteIndices: [...c.noteIndices] })),
+    clusterEmbeddings: () => {
+        if (clusterState.throws) throw new Error('clustering broke');
+        return clusterState.clusters.map(c => ({ ...c, noteIndices: [...c.noteIndices] }));
+    },
     shouldFallbackToFlat: () => clusterState.degenerate,
 }));
 
@@ -96,6 +99,7 @@ beforeEach(() => {
     notices.length = 0;
     clusterState.clusters = [];
     clusterState.degenerate = false;
+    clusterState.throws = false;
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 8, 12, 0));
 });
@@ -254,7 +258,9 @@ describe('runMocFlow sidebar paths not reached by selection (044 T5 review)', ()
     it('grouped failure other than degenerate: LLM-unavailable notice, nothing written', async () => {
         clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: 1, noteIndices: [3, 4] }];
         const w = world(five.map(f => f.path));
-        w.ctx.app.vault.create = async () => { throw new Error('disk full'); };
+        // A failure inside generation (not the write; that has its own notice).
+        clusterState.throws = true;
+        vi.spyOn(console, 'error').mockImplementation(() => {});
         await runMocFlow(w.ctx, five, { kind: 'search', groupedQuery: 'trip', flatQuery: 'trip' });
         expect(notices[notices.length - 1]).toBe(t.mocLlmUnavailable);
         expect(w.written.size).toBe(0);
@@ -345,6 +351,22 @@ describe('flat MOC write failure (044, before ship)', () => {
         expect(notices).not.toContain(t.mocCreated('MOC-20261208-1200.md'));
         expect(w.opened).toEqual([]);
         expect(err).toHaveBeenCalled();
+        err.mockRestore();
+    });
+});
+
+describe('grouped MOC write failure (044, before ship)', () => {
+    it('says the write failed, not that AI curation is unavailable', async () => {
+        clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: 1, noteIndices: [3, 4] }];
+        const five = ['e', 'b', 'd', 'a', 'c'].map(x => item(`${x}.md`, x.toUpperCase(), 0));
+        const w = world(five.map(f => f.path));
+        (w.ctx.app.vault as { create: unknown }).create = async () => { throw new Error('disk full'); };
+        const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+        await runMocFlow(w.ctx, five, { kind: 'selection' });
+        expect(notices).toContain(t.mocWriteFailed);
+        expect(notices).not.toContain(t.mocLlmUnavailable);
+        expect(notices).not.toContain(t.mocCreated('MOC-20261208-1200-grouped.md'));
+        expect(w.opened).toEqual([]);
         err.mockRestore();
     });
 });

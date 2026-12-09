@@ -180,11 +180,18 @@ export async function runMocFlow(ctx: MocContext, items: MocItem[], source: MocS
                 description: t.mocDescSelection(notesForMoc.length),
             })
             : renderMocGrouped(result, notesForMoc);
-        const existing = app.vault.getAbstractFileByPath(fileName);
-        if (existing instanceof TFile) {
-            await app.vault.modify(existing, content);
-        } else {
-            await app.vault.create(fileName, content);
+        // A write error is not an AI failure: say what happened (044).
+        try {
+            const existing = app.vault.getAbstractFileByPath(fileName);
+            if (existing instanceof TFile) {
+                await app.vault.modify(existing, content);
+            } else {
+                await app.vault.create(fileName, content);
+            }
+        } catch (e) {
+            console.error("vault-curate: grouped MOC write failed", e);
+            new Notice(t.mocWriteFailed);
+            return;
         }
 
         new Notice(t.mocCreated(fileName));
