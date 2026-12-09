@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.16.0 — 2026-12-08
+## 1.16.0 — 2026-12-09
 
 ### Added
 - **Work on several notes at once from the file explorer.** Select notes with Cmd/Ctrl-click or Shift-click, then right-click:
