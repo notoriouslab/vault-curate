@@ -11,6 +11,7 @@
 - **Folders and other files in the selection are skipped**, with a notice saying how many. Generating descriptions and the MOC need AI curation turned on, as they do elsewhere.
 
 ### Fixed
+- **A description batch no longer stops when a note is moved or deleted partway.** That note counts as failed and the rest go on; the progress notice no longer stays on screen.
 - **MOC file names use your local date.** A MOC made after midnight but before the UTC date changed was named after the previous day.
 - **Each note in a simple MOC stays one list item.** The preview of a note with several paragraphs used to break out of the list.
 - **A MOC that cannot be written now says so.** A simple MOC used to fail silently, and a grouped one blamed AI curation.
