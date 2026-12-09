@@ -74,7 +74,7 @@ Search by meaning, not just literal characters. Three searches run at once and m
 - **Find similar notes**: right-click any `.md` → **VC: Find similar notes**; results land in the sidebar and drag straight to Canvas. Similarity ranks **content**, not templates: markdown structure is stripped before comparison and the note's `description` property joins the ranking, so even when dozens of notes share the same template, what surfaces is the handful actually about the same thing, not a row of identical-looking template mates. On Traditional-Chinese vaults, text is converted Traditional→Simplified under the hood before semantic matching (stored text, keyword search, and snippets stay Traditional) to sharpen ranking.
 - Ranking is also keyword-aware: Find Similar, the relation graph, and current-note Discover fuse your frontmatter **tags** with semantic similarity, so notes that merely share your writing style stop crowding out notes that share the topic. No tags? Pure semantic ranking.
 - **Your own synonyms**: under Advanced → Synonym list you can teach the search your private vocabulary: nicknames, org shorthand, domain terms no model could know (`Amy = Amy Chen` and the like). A query containing one form silently also searches the others. Especially handy on mobile, where search runs in keyword mode.
-- **Export the results to a Canvas**: the **Export results to Canvas** button on the Search tab lays your current results out on an editable Canvas: the query in the middle, the top 12 results around it, each edge labeled with that result's relevance score. This is the *result space of one search*, where the relation graph below is the *neighborhood of one note*. Past 12 results a notice tells you how many were left out; nothing is cut silently.
+- **Export the results to a Canvas**: the **Export results to Canvas** button on the Search tab lays your current results out on an editable Canvas: the query in the middle, the top 12 results around it, each edge labeled with that result's relevance score. This is the *result space of one search*, where the relation graph below is the *neighborhood of one note*. Past 12 results a notice tells you how many were left out; nothing is cut silently. To put notes you picked yourself on the same kind of canvas, select them in the file explorer (Cmd/Ctrl-click or Shift-click) and right-click **VC: Export selected notes to Canvas** (up to 12).
 
 ![Search results + Canvas drag](./docs/search-canvas.png)
 
@@ -94,7 +94,7 @@ Entry points: the command palette, right-click **VC: Generate relation graph**, 
 
 ![Relation graph: semantic neighborhood on Canvas](./docs/relation-graph.png)
 
-**Semantic path (Canvas)**: pick any two notes and get the **chain of stepping-stone notes** that connects them. The chain is judged by its weakest hop, so one far-fetched link can't hide behind strong ones; if no consistently strong chain exists, you get an honest "not connected" notice with the actual numbers. That's information, not an error. The underlying semantic map builds once **in the background** (progress shown, cancellable, UI never freezes) and then follows your edits in real time, so queries stay instant no matter how large your vault grows.
+**Semantic path (Canvas)**: pick any two notes and get the **chain of stepping-stone notes** that connects them. The chain is judged by its weakest hop, so one far-fetched link can't hide behind strong ones; if no consistently strong chain exists, you get an honest "not connected" notice with the actual numbers. That's information, not an error. The underlying semantic map builds once **in the background** (progress shown, cancellable, UI never freezes) and then follows your edits in real time, so queries stay instant no matter how large your vault grows. Select two notes in the file explorer and right-click **VC: Semantic path between these two notes** to skip choosing the end note.
 
 **Expand in this graph**: right-click any node inside a generated canvas → **VC: Expand in this graph** grows the graph *in place*: the clicked note's neighborhood slots into free space around it, notes already on the canvas get connecting edges instead of duplicates, and a note pointed at by two or more edges turns **orange** (several expansions independently converged on it, which usually means it matters). Your layout edits and manually applied colors are never touched.
 
@@ -102,8 +102,6 @@ Entry points: the command palette, right-click **VC: Generate relation graph**, 
 
 - **Yes → Apply purple edges as wikilinks.** Right-click a generated `.canvas` (or run the command) → a checkbox dialog lists every purple edge grouped by source note; Cmd/Ctrl+hover any name for a native page preview. Checked pairs are written into the notes' **Related** section as real wikilinks (both notes by default, source-only via **Advanced → Bidirectional promotion**), and the edges turn gray with direction arrows on the spot. Nothing is written unchecked, and accepted pairs never come back as suggestions: they're real links now.
 - **No → Don't suggest this again.** The same dialog carries a per-pair *Don't suggest* button, and every suggestion row in the sidebar (Find Similar, Discover) has a hover **✕**. A dismissed pair vanishes from all suggestion surfaces, its slot refilled by the next candidate, so rejecting never shrinks your results. Changed your mind? Everything is reviewable and restorable under **Settings → Advanced → Hidden suggestions**, each entry with an open-note link and a copy-path button.
-
-**Several notes at once**: select notes in the file explorer (Cmd/Ctrl-click or Shift-click) and right-click. With exactly two selected, **VC: Semantic path between these two notes** draws the path between them; **VC: Export selected notes to Canvas** puts up to 12 notes on one canvas; and with AI curation on, you can also generate descriptions for up to 12 notes or a MOC from just those notes (see *Curate* below).
 
 ### ♻️ Rediscover: Hot/Cold tiering + Discover
 
@@ -124,8 +122,8 @@ Discover works on **notes**, not query strings: it actively surfaces semanticall
 Turn it on under **Settings → AI Curation → Enable AI curation** to unlock three actions, all manually triggered, never running in the background:
 
 - Generate a description + tags into a single note's frontmatter
-- Run description generation across the sidebar's search / discover results in a batch (this also repairs descriptions that older versions cut off mid-sentence)
-- Generate a **topic-grouped MOC**: results are clustered by topic automatically and the AI names each group, producing a table-of-contents note
+- Write descriptions in a **batch**: for the sidebar's search / discover results (this also repairs descriptions that older versions cut off mid-sentence), or for notes you select in the file explorer (up to 12; notes that already have one are rewritten only after you confirm)
+- Generate a **topic-grouped MOC**: results are clustered by topic automatically and the AI names each group, producing a table-of-contents note. It can use the sidebar's results or just the notes you select in the file explorer
 
 The LLM provider is configured separately under **Settings → AI Curation** (local Ollama or any OpenAI-compatible endpoint). **AI output language** picks the language the AI writes in, separately from Obsidian's interface language: follow the interface (default), English, 繁體中文, 简体中文, or type any other language name. Handy when your interface is in English but your notes are not.
 
@@ -205,7 +203,7 @@ From the Command Palette (Cmd/Ctrl+P), type `Vault Curate:` to see them all.
 
 > Notes deleted while Obsidian was closed (through a sync client, git, or your file manager) are dropped from the index at the next launch, so search never offers you a note that isn't there.
 
-Right-click menus expose these directly on a note: **VC: Find similar notes**, **VC: Generate relation graph**, **VC: Generate semantic path**, **VC: Expand in this graph** (while a `.canvas` is open), and **VC: Generate description** (AI curation on). Right-clicking a `.canvas` file offers **VC: Apply purple edges as wikilinks**.
+Right-click menus expose these directly on a note: **VC: Find similar notes**, **VC: Generate relation graph**, **VC: Generate semantic path**, **VC: Expand in this graph** (while a `.canvas` is open), and **VC: Generate description** (AI curation on). Right-clicking a `.canvas` file offers **VC: Apply purple edges as wikilinks**. With several notes selected in the file explorer (desktop): **VC: Generate descriptions for selected notes** and **VC: Generate MOC from selected notes** (AI curation on), **VC: Semantic path between these two notes** (exactly two selected), and **VC: Export selected notes to Canvas**.
 
 ### Scripting & agents (Obsidian CLI)
 
