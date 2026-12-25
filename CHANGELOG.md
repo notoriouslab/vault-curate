@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.17.0 — Unreleased
+
+### Added
+- **Search now looks at your tags.** A note whose `tags` property says what it is about can be found by that word even when the word appears nowhere in its title, description or text. Matching tags are shown on the result, so you can see why the note is there. This works in the sidebar, the search modal and on mobile, needs no index rebuild, and follows tag edits right away. Find Similar, Discover and the relation graph rank as before.
+
+### Fixed
+- **Files opened from outside your vault are no longer indexed.** Opening a Markdown file from another folder in Obsidian and then changing it used to add it to the search index, and with an external embedding server its text was sent there too. Such files are now ignored, and any already in the index are removed the next time Obsidian starts. The files themselves are not touched.
+
 ## 1.16.0 — 2026-12-09
 
 ### Added
