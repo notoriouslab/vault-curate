@@ -5,7 +5,7 @@
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { TFile } from 'obsidian';
-import { runMocFlow, sidebarMocSource, type MocItem, type MocSource } from '../src/moc/mocFlow';
+import { isGeneratedMoc, runMocFlow, sidebarMocSource, type MocItem, type MocSource } from '../src/moc/mocFlow';
 import { DEFAULT_SETTINGS } from '../src/types';
 import { t } from '../src/i18n';
 
@@ -49,7 +49,7 @@ interface World {
     ctx: Parameters<typeof runMocFlow>[0];
 }
 
-function world(paths: string[], opts: { active?: string; indexed?: string[] } = {}): World {
+function world(paths: string[], opts: { active?: string; indexed?: string[]; fm?: Record<string, Record<string, unknown>> } = {}): World {
     const files = new Map(paths.map(p => [p, mkFile(p)]));
     const written = new Map<string, string>();
     const opened: string[] = [];
@@ -61,7 +61,10 @@ function world(paths: string[], opts: { active?: string; indexed?: string[] } = 
             create: async (p: string, c: string) => { written.set(p, c); },
             modify: async (f: TFile, c: string) => { written.set(f.path, c); },
         },
-        metadataCache: { getFileCache: () => ({ frontmatter: {} }) },
+        metadataCache: {
+            getFileCache: () => ({ frontmatter: {} }),
+            getCache: (p: string) => ({ frontmatter: opts.fm?.[p] ?? {} }),
+        },
         workspace: {
             getActiveFile: () => (opts.active ? files.get(opts.active) ?? null : null),
             getLeaf: () => ({ openFile: async (f: TFile) => { opened.push(f.path); } }),
@@ -368,5 +371,71 @@ describe('grouped MOC write failure (044, before ship)', () => {
         expect(notices).not.toContain(t.mocCreated('MOC-20261208-1200-grouped.md'));
         expect(w.opened).toEqual([]);
         err.mockRestore();
+    });
+});
+
+describe('earlier MOC files are left out (046 D2)', () => {
+    /** Just enough YAML for what the two writers emit: `key: value` and `  - item`. */
+    const parse = (md: string): Record<string, unknown> => {
+        const fm: Record<string, unknown> = {};
+        let list: string[] = [];
+        for (const l of md.split('\n---')[0].split('\n').slice(1)) {
+            const li = /^ {2}- (.*)$/.exec(l);
+            if (li) { list.push(li[1]); continue; }
+            const kv = /^(\w+):\s*(.*)$/.exec(l);
+            if (!kv) throw new Error(`unparsed line: ${l}`);
+            if (kv[2] === '') fm[kv[1]] = list = [];
+            else fm[kv[1]] = /^["\d]/.test(kv[2]) && !/^\d+-/.test(kv[2]) ? JSON.parse(kv[2]) : kv[2];
+        }
+        return fm;
+    };
+    const notes = ['a', 'b', 'c', 'd', 'e'].map((x) => item(`${x}.md`, x.toUpperCase(), 0.9));
+    const mocs = [1, 2, 3, 4, 5].map((i) => item(`old${i}.md`, `Old ${i}`, 0.8));
+    const mixed = mocs.flatMap((m, i) => [m, notes[i]]);
+    const fm = Object.fromEntries(mocs.map((m, i) => [m.path, i % 2 ? { moc_version: 2 } : { category: 'MOC', tags: ['MOC', 'search'] }]));
+    const search: MocSource = { kind: 'search', groupedQuery: 'q', flatQuery: 'q' };
+    const paths = mixed.map((m) => m.path);
+
+    it.each<[string, MocSource]>([['search', search], ['discover current', { kind: 'discover', mode: 'current' }], ['discover global', { kind: 'discover', mode: 'global' }], ['selection', { kind: 'selection' }]])(
+        'recognises what the flat and grouped writers really produce (%s)', async (_n, src) => {
+            clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: 1, noteIndices: [3, 4] }];
+            for (const items of [notes.slice(0, 3), notes]) {
+                const w = world(notes.map((n) => n.path));
+                await runMocFlow(w.ctx, items, src);
+                expect([...w.written.keys()][0].includes('grouped')).toBe(items.length === 5);
+                expect(isGeneratedMoc(parse([...w.written.values()][0]))).toBe(true);
+            }
+        });
+    it('keeps MOCs people wrote themselves', () => {
+        for (const own of [undefined, {}, { category: 'MOC' }, { tags: ['MOC'] }, { category: 'MOC', tags: ['MOC', '旅遊'] }, { category: 'note', tags: ['MOC', 'search'] }, { tags: 'MOC, search' }])
+            expect(isGeneratedMoc(own)).toBe(false);
+    });
+    it('search: 5 of 10 are earlier MOCs, so only the 5 notes are grouped and it says so', async () => {
+        clusterState.clusters = [{ label: 0, noteIndices: [0, 1, 2] }, { label: 1, noteIndices: [3, 4] }];
+        const w = world(paths, { fm });
+        await runMocFlow(w.ctx, mixed, search);
+        expect(notices[0]).toBe(t.mocSkippedGenerated(5));
+        expect(notices).toContain(t.mocClusteringStatus(0, 5));
+        expect(only(w)).toContain('[[a|A]]');
+        expect(only(w)).not.toContain('old');
+    });
+    it('the size limits count what is left', async () => {
+        const w = world(paths, { fm });
+        await runMocFlow(w.ctx, mixed.slice(0, 6), search);
+        expect(notices.slice(0, 2)).toEqual([t.mocSkippedGenerated(3), t.mocTooFewResults]);
+        expect(only(w)).not.toContain('old');
+    });
+    it('nothing but earlier MOCs: both notices, nothing written', async () => {
+        const w = world(paths, { fm });
+        await runMocFlow(w.ctx, mocs, search);
+        expect(notices).toEqual([t.mocSkippedGenerated(5), t.mocNoResults]);
+        expect(w.written.size).toBe(0);
+    });
+    it('a selection keeps every note the user picked', async () => {
+        clusterState.degenerate = true;
+        const w = world(paths, { fm });
+        await runMocFlow(w.ctx, mixed, { kind: 'selection' });
+        expect(notices).not.toContain(t.mocSkippedGenerated(5));
+        expect(only(w).match(/^- /gm)).toHaveLength(10);
     });
 });

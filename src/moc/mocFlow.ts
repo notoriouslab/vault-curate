@@ -51,11 +51,28 @@ export interface MocContext {
 
 export type MocItem = Pick<SearchResult, "path" | "title" | "tags" | "score" | "tier">;
 
+/** 046 D2: a MOC this plugin wrote, told by the properties it writes, so a
+ *  renamed or moved one still counts and a hand-written one does not. */
+export function isGeneratedMoc(frontmatter: Record<string, unknown> | undefined): boolean {
+    if (!frontmatter) return false;
+    if (frontmatter.moc_version !== undefined) return true;
+    const tags: unknown = frontmatter.tags;
+    return frontmatter.category === "MOC" && Array.isArray(tags) && tags.includes("MOC")
+        && FLAT_MOC_TAGS.some((tag) => tags.includes(tag));
+}
+const FLAT_MOC_TAGS = ["search", "discover-current", "discover-global", "selection"];
+
 /** MOC 2.0 entry point. Attempts topic-grouped MOC generation; falls back
  *  to the flat v0.3.0 MOC when clustering is degenerate or results < 5. */
-export async function runMocFlow(ctx: MocContext, items: MocItem[], source: MocSource): Promise<void> {
+export async function runMocFlow(ctx: MocContext, allItems: MocItem[], source: MocSource): Promise<void> {
     const { app } = ctx;
     const selection = source.kind === "selection";
+    // 046 D2: earlier MOCs match the same query, cluster with each other and
+    // push real notes into "other". Hand-picked notes are all kept.
+    const items = selection
+        ? allItems
+        : allItems.filter((r) => !isGeneratedMoc(app.metadataCache.getCache(r.path)?.frontmatter));
+    if (items.length < allItems.length) new Notice(t.mocSkippedGenerated(allItems.length - items.length));
     console.debug("[MOC 2.0] source:", source.kind, "results:", items.length);
     if (items.length === 0) {
         new Notice(t.mocNoResults);

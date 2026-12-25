@@ -117,6 +117,7 @@ export interface Locale {
     mocDescSelection: (n: number) => string;
     mocDescSelectionFlat: (n: number) => string;
     mocSkippedUnindexed: (n: number) => string;
+    mocSkippedGenerated: (n: number) => string;
     mocSelectionTooFew: (n: number) => string;
     mocSelectionTooMany: (n: number) => string;
     selectionCanvasFailed: string;
@@ -453,6 +454,7 @@ const en: Locale = {
     mocDescSelection: (n) => `Topic-grouped MOC from ${n} selected notes`,
     mocDescSelectionFlat: (n) => `From ${n} selected notes`,
     mocSkippedUnindexed: (n) => `${n} note(s) not indexed yet; left out of the MOC`,
+    mocSkippedGenerated: (n) => `Left out ${n} MOC file(s) generated earlier`,
     mocSelectionTooFew: (n) => `Only ${n} indexed note(s), fewer than 5; generating a simple MOC instead`,
     mocSelectionTooMany: (n) => `${n} indexed notes; a MOC takes up to 100`,
     selectionCanvasFailed: "Vault Curate: Couldn't write the canvas file. See the console for details.",
@@ -820,6 +822,7 @@ const zhTW: Locale = {
     mocDescSelection: (n) => `主題分群的 MOC，來自選取的 ${n} 篇筆記`,
     mocDescSelectionFlat: (n) => `來自選取的 ${n} 篇筆記`,
     mocSkippedUnindexed: (n) => `${n} 篇尚未索引，未放進 MOC`,
+    mocSkippedGenerated: (n) => `略過 ${n} 個先前產生的 MOC 檔`,
     mocSelectionTooFew: (n) => `只有 ${n} 篇已索引，少於 5 篇，改產生簡單版 MOC`,
     mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
     selectionCanvasFailed: "Vault Curate：Canvas 寫入失敗，詳見 console。",
@@ -1190,6 +1193,7 @@ const zhCN: Locale = {
     mocDescSelection: (n) => `主题分群的 MOC，来自选取的 ${n} 篇笔记`,
     mocDescSelectionFlat: (n) => `来自选取的 ${n} 篇笔记`,
     mocSkippedUnindexed: (n) => `${n} 篇尚未索引，未放进 MOC`,
+    mocSkippedGenerated: (n) => `略过 ${n} 个先前生成的 MOC 文件`,
     mocSelectionTooFew: (n) => `只有 ${n} 篇已索引，少于 5 篇，改为生成简单版 MOC`,
     mocSelectionTooMany: (n) => `已索引 ${n} 篇，MOC 一次最多 100 篇`,
     selectionCanvasFailed: "Vault Curate：Canvas 写入失败，详见 console。",
