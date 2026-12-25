@@ -24,6 +24,7 @@ import { stripChunkPrefix } from '../indexer/tokenChunker';
 import { normalizeForSearch, tokenizeForBM25 } from '../storage/bm25';
 import { expandQuery } from '../synonyms';
 import { buildSnippet, type LegHit } from './snippet';
+import { matchTags } from './tagMatch';
 import {
     applyVerbatimBoost, containsPhrase, hasHeadingLine, parseVerbatimQuery, titleStartsWith,
 } from './verbatim';
@@ -32,7 +33,9 @@ import {
 type LegBest = { score: number; chunkIndex: number };
 /** BM25 also tracks the best REAL chunk: its best overall may be the
  *  per-note description doc (chunkIndex -1), which has no place to jump to. */
-type Bm25Best = LegBest & { bestReal: LegBest | null };
+type Bm25Best = LegBest & { bestReal: LegBest | null; descHit: boolean };
+/** 045: marks a BM25 best that came from the note's tags, not from its text. */
+const TAG_DOC_INDEX = -2;
 
 const scoresOf = (m: Map<string, LegBest>): Map<string, number> =>
     new Map(Array.from(m, ([path, v]) => [path, v.score]));
@@ -84,6 +87,9 @@ export type SearchHybridSettings = {
      *  TITLE leg keeps the raw query, since appended words would poison
      *  title matching. Omitted/empty = no expansion. */
     synonyms?: Record<string, string[]>;
+    /** 045: a note's frontmatter tags, read at query time. Omitted = tags
+     *  take no part in the search. */
+    tagsOf?: (path: string) => string[];
 };
 
 export function readHybridWeights(store: SQLiteStore): HybridWeights {
@@ -122,7 +128,7 @@ export async function searchHybrid(
     // 038: the BM25 leg's candidate chunks are also where verbatim matches are
     // looked for (a literal match always ranks there), so no extra full scan.
     const bm25Chunks: Array<{ notePath: string; chunkIndex: number }> = [];
-    const bm25P = runBM25(deps.store, qx, candidatePool, bm25Chunks).then((m) => {
+    const bm25P = runBM25(deps.store, qx, candidatePool, bm25Chunks, settings.tagsOf).then((m) => {
         console.debug(`vault-curate: BM25 ${m.size} hits (${Date.now() - tBm25}ms)`);
         return m;
     });
@@ -215,6 +221,7 @@ function runBM25(
     query: string,
     limit: number,
     chunks: Array<{ notePath: string; chunkIndex: number }>,
+    tagsOf?: (path: string) => string[],
 ): Promise<Map<string, Bm25Best>> {
     // We pull more chunk hits than we need so max-pooling per note has room
     // to cover notes whose top chunk isn't the absolute best globally.
@@ -224,7 +231,7 @@ function runBM25(
         chunks.push({ notePath: h.notePath, chunkIndex: h.chunkIndex });
         let cur = out.get(h.notePath);
         if (cur === undefined) {
-            cur = { score: h.bm25Score, chunkIndex: h.chunkIndex, bestReal: null };
+            cur = { score: h.bm25Score, chunkIndex: h.chunkIndex, bestReal: null, descHit: false };
             out.set(h.notePath, cur);
         } else if (h.bm25Score > cur.score) {
             cur.score = h.bm25Score;
@@ -232,6 +239,21 @@ function runBM25(
         }
         if (h.chunkIndex >= 0 && (cur.bestReal === null || h.bm25Score > cur.bestReal.score)) {
             cur.bestReal = { score: h.bm25Score, chunkIndex: h.chunkIndex };
+        }
+        if (h.chunkIndex === -1) cur.descHit = true;
+    }
+    // 045: tags count as one more document per note. They are not added to
+    // `chunks`: a verbatim boost needs a passage to point at. Notes matched
+    // only by tag join after the text hits, so a tied score ranks text first.
+    if (tagsOf) {
+        for (const { notePath, score } of store.scoreTagDocs(query, tagsOf)) {
+            const cur = out.get(notePath);
+            if (cur === undefined) {
+                out.set(notePath, { score, chunkIndex: TAG_DOC_INDEX, bestReal: null, descHit: false });
+            } else if (score > cur.score) {
+                cur.score = score;
+                cur.chunkIndex = TAG_DOC_INDEX;
+            }
         }
     }
     return Promise.resolve(out);
@@ -293,7 +315,7 @@ function snippetFor(
         bm25Rank: snip.bm25Ranks.get(path) ?? null,
         semanticRank: snip.semanticRanks.get(path) ?? null,
         bm25Real: b?.bestReal ? read(b.bestReal.chunkIndex) : null,
-        bm25Desc: b && !b.bestReal && description ? { content: description } : null,
+        bm25Desc: b && !b.bestReal && b.descHit && description ? { content: description } : null,
         semantic: s ? read(s.chunkIndex) : null,
         weights: { bm25: snip.weights.bm25, semantic: snip.weights.semantic },
         k: RRF_K,
@@ -357,6 +379,8 @@ function materialise(
         };
         const snippet = snippetFor(docId, note.title, note.description, store, snip);
         if (snippet) result.snippet = snippet;
+        const matched = settings.tagsOf ? matchTags(settings.tagsOf(docId), snip.queryTokens) : [];
+        if (matched.length > 0) result.matchedTags = matched;
         out.push(result);
         if (out.length >= settings.topResults) break;
     }

@@ -102,6 +102,7 @@ export class SearchModal extends SuggestModal<SearchResult> {
                     tierResolver: this.plugin.tierResolver(),
                     exists: this.plugin.existsPredicate(),
                     synonyms: this.plugin.settings.synonyms,
+                    tagsOf: this.plugin.searchTagsOf(),
                 },
             );
             if (query !== this.lastQuery) return;

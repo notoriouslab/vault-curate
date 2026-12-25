@@ -429,6 +429,9 @@ export function renderResultItem(
     if (result.tags.length > 0) {
         metaRow.createSpan({ text: result.tags.join(", "), cls: "vault-curate-tags" });
     }
+    if (result.matchedTags && result.matchedTags.length > 0) {
+        metaRow.createSpan({ text: result.matchedTags.map((tag) => `#${tag}`).join(" "), cls: "vault-curate-tags" });
+    }
     const folder = result.path.substring(0, result.path.lastIndexOf("/"));
     if (folder) {
         metaRow.createSpan({ text: folder, cls: "vault-curate-folder" });

@@ -68,6 +68,7 @@ import { applyBeforeIndexJob, applyOnClose, connectionOf, serialize, type Connec
 import { SELF_WRITE_TOLERANCE_MS, type TierResolver } from "./heat/deriveTier";
 import { relatedKwRank, kwRankForQuery } from "./search/relatedKwRank";
 import { parseTags } from "./search/relatedFusion";
+import { cleanTags } from "./search/tagMatch";
 import { buildProfile, profileCentroid, type ProfileCandidate } from "./search/globalProfile";
 import { DescriptionGenerator } from "./description-generator";
 import { isLegacyTruncatedDescription } from "./utils/sanitize";
@@ -809,6 +810,7 @@ export default class VaultSearchPlugin extends Plugin {
                 tierResolver: this.tierResolver(),
                 exists: this.existsPredicate(),
                 synonyms: this.settings.synonyms,
+                tagsOf: this.searchTagsOf(),
             },
         );
     }
@@ -1946,6 +1948,16 @@ export default class VaultSearchPlugin extends Plugin {
      *  still a real note, it just isn't indexed. */
     existsPredicate(): (path: string) => boolean {
         return (path) => this.app.vault.getAbstractFileByPath(path) instanceof TFile;
+    }
+
+    /** 045: a note's frontmatter tags for search, live from the metadata
+     *  cache. Inline #tags are left out: the note text already carries them. */
+    searchTagsOf(): (path: string) => string[] {
+        return (path) => {
+            const fm: Record<string, unknown> | undefined =
+                this.app.metadataCache.getCache(path)?.frontmatter;
+            return cleanTags(fm?.tags ?? fm?.tag);
+        };
     }
 
     /** 011 D2: keyword ranks for relatedness fusion, built from the anchor

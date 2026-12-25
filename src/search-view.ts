@@ -327,6 +327,7 @@ export class SearchView extends ItemView {
                     exists: this.plugin.existsPredicate(),
                     onDegrade: () => { degraded = true; },
                     synonyms: this.plugin.settings.synonyms,
+                    tagsOf: this.plugin.searchTagsOf(),
                 },
             );
             if (query !== this.currentQuery) return;

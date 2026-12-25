@@ -152,6 +152,9 @@ export interface SearchResult {
     /** 034 D3: the passage that matched. Absent for title-only matches and
      *  for callers that do not build snippets (Discover, Find Similar). */
     snippet?: SearchSnippet;
+    /** 045: frontmatter tags that matched the query (search only, at most
+     *  three). Distinct from `tags`, which would mean all of the note's tags. */
+    matchedTags?: string[];
 }
 
 /** 034 D3: a window of the chunk that won the note its rank. */
