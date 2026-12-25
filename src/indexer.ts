@@ -24,6 +24,7 @@ import type VaultSearchPlugin from "./main";
 import { SQLiteStore } from "./storage/SQLiteStore";
 import type { EmbeddingProvider } from "./embedding";
 import { splitChunks } from "./indexer/chunker";
+import { isExternalPath } from "./utils/externalPath";
 import { denoiseForEmbed, hasDenoisableContent, DENOISE_VERSION } from "./indexer/denoise";
 import { t2sForEmbed, hasCJK, T2S_VERSION } from "./indexer/preproc";
 import {
@@ -80,6 +81,7 @@ export class Indexer {
     shouldExclude(path: string): boolean {
         const configDir = this.plugin.app.vault.configDir;
         if (path.startsWith(configDir + "/") || path === configDir) return true;
+        if (isExternalPath(path)) return true; // 045: never index files outside the vault
         return this.plugin.settings.excludePatterns.some(p => path.includes(p));
     }
 
@@ -521,6 +523,9 @@ export class Indexer {
 
     async indexSingleFile(file: TFile): Promise<void> {
         if (this.store.isDisposed) return;
+        // 045: rename events reach here without passing shouldExclude, and an
+        // external embedding service must never receive text from outside the vault.
+        if (isExternalPath(file.path)) return;
         // 042: closing Settings can swap the provider mid-edit (034 D2):
         // stop rather than stamp the new model's meta over this write.
         const passProvider = this.provider;
@@ -586,7 +591,9 @@ export class Indexer {
     /** Live = the file is there. Deliberately blind to the exclusion
      *  settings — see reconcileStale's contract. */
     private fileExists(path: string): boolean {
-        return this.plugin.app.vault.getAbstractFileByPath(path) instanceof TFile;
+        // 045: Obsidian resolves outside-the-vault paths too; treating them as
+        // gone is what clears rows collected before this check existed.
+        return !isExternalPath(path) && this.plugin.app.vault.getAbstractFileByPath(path) instanceof TFile;
     }
 
     /**
