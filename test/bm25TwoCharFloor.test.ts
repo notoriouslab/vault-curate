@@ -21,7 +21,7 @@ describe('bm25 two-char floor (030)', () => {
     const fixtures: Array<{ id: string; text: string; query: string }> = [
         { id: 'a', text: '今天去台北體育館聚會', query: '台北' },
         { id: 'b', text: '金管會發布新的監管框架', query: '金管' },
-        { id: 'c', text: '智慧詩歌選用顧問系統', query: '智慧' },
+        { id: 'c', text: '智慧家電選用顧問系統', query: '智慧' },
         { id: 'd', text: '搜尋系統品質測試報告', query: '搜尋' },
         { id: 'e', text: '人生導師的提示詞設計', query: '人生' },
     ];

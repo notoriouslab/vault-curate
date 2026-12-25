@@ -6,7 +6,7 @@
  * After) and reports how many notes are findable by the first two CJK chars
  * of their own title.
  *
- * Run:   npx tsx scripts/probe-2char-floor.ts [vault-path]
+ * Run:   npx tsx scripts/probe-2char-floor.ts <vault-path>
  * Output (single line, machine-checkable):  before=X/N after=Y/N
  * Acceptance (proposal D4.1): after/N >= 0.92
  */
@@ -14,7 +14,8 @@ import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
 import { tokenizeForBM25, tokenizeForBM25Corpus } from '../src/storage/bm25';
 
-const vault = process.argv[2] ?? `${process.env.HOME}/Obsidian/Jacob`;
+const vault = process.argv[2];
+if (!vault) throw new Error('Pass the vault path as the first argument.');
 
 function mdFiles(dir: string, out: string[] = []): string[] {
     for (const e of readdirSync(dir)) {

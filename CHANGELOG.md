@@ -3,13 +3,13 @@
 ## 1.17.0 — 2026-12-25
 
 ### Added
-- **Search now looks at your tags.** A note whose `tags` property says what it is about can be found by that word even when the word appears nowhere in its title, description or text. Matching tags are shown on the result, so you can see why the note is there. This works in the sidebar, the search modal and on mobile, needs no index rebuild, and follows tag edits right away. Find Similar, Discover and the relation graph rank as before.
+- **Search now looks at your tags.** A note whose `tags` property says what it is about can be found by that word even when the word appears nowhere in its title, description or text. Matching tags are shown on the result, so you can see why the note is there. This works in the sidebar, the search modal and on mobile, needs no index rebuild, and follows tag edits right away. The `search()` API searches tags too and returns the matching ones as `matchedTags`. Find Similar, Discover and the relation graph rank as before.
 - **Results show when a note is from.** Search and Discover rows now show the year and month, such as `2009-08`, in front of the tags and folder, so an old note is recognisable at a glance. The date comes from the note's `created`, `date`, `pubDate` or `published` property, or from a file name that starts with a date like `2026-04-15` or `20260415`. A note with neither shows no date, and ranking and Hot/Cold are unchanged.
 
 ### Fixed
 - **A Hot-only or Cold-only search no longer comes back short.** Notes from the other side used to take up places before being filtered out, so matching notes could be missing and the list could even be empty.
 - **Files opened from outside your vault are no longer indexed.** Opening a Markdown file from another folder in Obsidian and then changing it used to add it to the search index, and with an external embedding server its text was sent there too. Such files are now ignored, and any already in the index are removed the next time Obsidian starts. The files themselves are not touched.
-- **A note moved into an excluded folder leaves the index.** It used to be indexed again under its new path, and with an external embedding server its text was sent again. Notes moved there earlier are cleared the next time you run Update index.
+- **A note moved into an excluded folder leaves the index.** It used to be indexed again under its new path, and with an external embedding server its text was sent again. Notes moved there earlier, or while automatic indexing is off, are cleared the next time you run Update index.
 - **A MOC no longer groups your earlier MOCs.** MOC files this plugin generated before are left out when you build one from search or Discover results, and you are told how many. They used to form a group of their own and push real notes into "other". Notes you select yourself in the file explorer are all kept.
 
 ## 1.16.0 — 2026-12-09

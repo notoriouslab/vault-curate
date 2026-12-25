@@ -8,7 +8,7 @@
 //
 // Run (esbuild-bundled — plain node cannot import TS):
 //   npx esbuild scripts/probe014.ts --bundle --platform=node --format=cjs \
-//     --outfile=/tmp/probe014.cjs && node /tmp/probe014.cjs [index.sqlite path]
+//     --outfile=/tmp/probe014.cjs && node /tmp/probe014.cjs <index.sqlite path>
 
 import * as fs from 'fs';
 import initSqlJs from 'sql.js';
@@ -31,8 +31,8 @@ import {
 } from '../src/search/knnIncremental';
 import { pairKey } from '../src/utils/pairKey';
 
-const PLUGIN = `${process.env.HOME}/Library/Mobile Documents/iCloud~md~obsidian/Documents/Jacob/.obsidian/plugins/vault-curate`;
-const DB_PATH = process.argv[2] ?? `${PLUGIN}/index.sqlite`;
+const DB_PATH = process.argv[2];
+if (!DB_PATH) throw new Error('Pass the path to index.sqlite as the first argument.');
 const ALPHA = 0.5; // DEFAULT_SETTINGS.descWeight
 
 function lcg(seed: number): () => number {
@@ -148,7 +148,7 @@ function runDrift(
 }
 
 async function main() {
-    const SQL = await initSqlJs({ wasmBinary: fs.readFileSync(`${PLUGIN}/sql-wasm.wasm`) });
+    const SQL = await initSqlJs({ wasmBinary: fs.readFileSync('node_modules/sql.js/dist/sql-wasm.wasm') });
     const db = new SQL.Database(fs.readFileSync(DB_PATH));
     const rows = db.exec('SELECT path, body_vec, desc_vec FROM notes WHERE body_vec IS NOT NULL')[0].values;
     const notes: Array<{ path: string; vec: Float32Array }> = [];

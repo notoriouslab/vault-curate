@@ -56,6 +56,7 @@ describe('moving a note into an excluded folder', () => {
             const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
             const events: string[] = [];
             h.indexer.onMutation = (type, path) => { events.push(`${type} ${path}`); };
+            notices.length = 0;
             const embed = provider.embed;
             let moved = false;
             let sentAfterMove = 0;
@@ -79,7 +80,9 @@ describe('moving a note into an excluded folder', () => {
             expect(h.store.listNotePaths()).toEqual(mode === 'single' ? [] : ['a.md']);
             expect(events).not.toContain('upsert Private/b.md');
             if (mode === 'rebuild') expect(debug.mock.calls.flat().join('\n')).toContain('rebuild complete — 1 notes (0 failed');
-            if (mode === 'update') expect(notices).toContain(tr.noticeUpdated(1, 2, h.store.getNote('a.md')!.tier === 'hot' ? 1 : 0));
+            const hot = h.store.getNote('a.md')?.tier === 'hot' ? 1 : 0;
+            if (mode === 'rebuild') expect(notices).toContain(tr.noticeIndexDone(1, hot, 1 - hot, 0));
+            if (mode === 'update') expect(notices).toContain(tr.noticeUpdated(1, 1, hot));
             debug.mockRestore();
         });
     it('a move during the last embedding call does not write it', async () => {
@@ -111,6 +114,61 @@ describe('moving a note into an excluded folder', () => {
         await h.indexer.indexSingleFile(h.files.get('a.md')!.file);
         expect(provider.embedCalls).toBe(1);
         expect(h.store.listNotePaths()).toEqual([]);
+    });
+    // Settings saves the exclusion box on every keystroke.
+    it.each(['rebuild', 'update'] as const)('%s keeps the rules it started with while the user is typing new ones', async (mode) => {
+        const provider = makeProvider({ tokenPolicy: false });
+        const h = await makeHarness({ 'a.md': '內容 a', 'plan.md': '內容 plan' }, provider);
+        const embed = provider.embed;
+        provider.embed = async (texts, ...rest) => {
+            const out = await embed(texts, ...rest);
+            if (provider.embedCalls === 1) h.settings.excludePatterns = ['p'];
+            if (provider.embedCalls === 2) h.settings.excludePatterns = ['private/'];
+            return out;
+        };
+        await h.indexer[mode]();
+        expect(h.store.listNotePaths().sort()).toEqual(['a.md', 'plan.md']);
+    });
+    it('the description backfill does not send a note that moved away while it waited', async () => {
+        const provider = makeProvider({ tokenPolicy: false });
+        const names = Array.from({ length: 40 }, (_, i) => `n${i}.md`);
+        const h = await makeHarness(Object.fromEntries(names.map((n) => [n, `內容 ${n}`])), provider);
+        h.settings.excludePatterns = ['Private/'];
+        await h.indexer.rebuild();
+        for (const n of names) h.store.upsertNote({ ...h.store.getNote(n)!, description: `DESC-${n} 夠長的描述文字`, descVec: null });
+        const last = h.store.listDescBackfillPending(1).at(-1)!.path;
+        const sent: string[] = [];
+        const embed = provider.embed;
+        provider.embed = async (texts, ...rest) => {
+            sent.push(...texts);
+            const e = h.files.get(last);
+            if (e) {
+                h.files.delete(last);
+                e.file.path = `Private/${last}`;
+                h.files.set(e.file.path, e);
+                await h.indexer.renameNote(last, e.file.path, e.file);
+            }
+            return embed(texts, ...rest);
+        };
+        await h.indexer.update();
+        expect(sent.length).toBe(39);
+        expect(sent.join()).not.toContain(`DESC-${last} `);
+    });
+    it('an empty note that moved away is not counted as empty or failed', async () => {
+        const provider = makeProvider({ tokenPolicy: false });
+        const h = await makeHarness({ 'a.md': '內容 a', 'b.md': '' }, provider);
+        h.settings.excludePatterns = ['Private/'];
+        notices.length = 0;
+        const embed = provider.embed;
+        provider.embed = async (texts, ...rest) => {
+            const e = h.files.get('b.md');
+            if (e) { h.files.delete('b.md'); e.file.path = 'Private/b.md'; h.files.set('Private/b.md', e); }
+            return embed(texts, ...rest);
+        };
+        await h.indexer.rebuild();
+        expect(notices).not.toContain(tr.noticeEmptySkipped(1));
+        const hot = h.store.getNote('a.md')!.tier === 'hot' ? 1 : 0;
+        expect(notices).toContain(tr.noticeIndexDone(1, hot, 1 - hot, 0));
     });
     it('an empty exclusion rule excludes nothing', async () => {
         const h = await setup();

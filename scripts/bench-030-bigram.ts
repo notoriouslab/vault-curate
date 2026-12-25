@@ -9,7 +9,7 @@
  * displacement of Before top-10 docs in the After ranking (dropped out = 10).
  * Acceptance: overall mean <= 2.0.
  *
- * Run:   npx tsx scripts/bench-030-bigram.ts [vault-path]
+ * Run:   npx tsx scripts/bench-030-bigram.ts <vault-path>
  */
 import { readFileSync, readdirSync, statSync } from 'fs';
 import { join } from 'path';
@@ -79,7 +79,8 @@ console.log(`index bytes: before=${(B.bytes / 1e6).toFixed(1)}MB after=${(A.byte
 console.log(`query mean: before=${qB.toFixed(3)}ms after=${qA.toFixed(3)}ms delta=${(qA - qB).toFixed(3)}ms (gate <10ms)`);
 
 // ── Part 2: real-vault rank stability (G4) ─────────────────────────────────
-const vault = process.argv[2] ?? `${process.env.HOME}/Obsidian/Jacob`;
+const vault = process.argv[2];
+if (!vault) throw new Error('Pass the vault path as the first argument.');
 function mdFiles(dir: string, out: string[] = []): string[] {
     for (const e of readdirSync(dir)) {
         if (e.startsWith('.')) continue;
@@ -98,7 +99,7 @@ const load = (tok: (t: string) => string[]): BM25Doc[] =>
 const idxVB = buildBM25Index(load(tokenizeForBM25));
 const idxVA = buildBM25Index(load(tokenizeForBM25Corpus));
 
-const realQueries = ['規劃書', '金管會', '智慧詩歌', '搜尋系統', '健檢數據',
+const realQueries = ['規劃書', '金管會', '智慧家電', '搜尋系統', '健檢數據',
     '語意搜尋', '監管框架', '提示詞', '晶片災難', '全文搜尋引擎', '發布流程'];
 console.log('── real vault G4 rank stability ──');
 let sum = 0;

@@ -82,11 +82,13 @@ export class Indexer {
         this.provider = provider;
     }
 
-    shouldExclude(path: string): boolean {
+    /** A bulk run passes the rules it started with: Settings saves on every
+     *  keystroke, and a half-typed "p" must not drop plan.md from the run. */
+    shouldExclude(path: string, rules: string[] = this.plugin.settings.excludePatterns): boolean {
         const configDir = this.plugin.app.vault.configDir;
         if (path.startsWith(configDir + "/") || path === configDir) return true;
         if (isExternalPath(path)) return true; // 045: never index files outside the vault
-        return this.plugin.settings.excludePatterns.some(p => p !== "" && path.includes(p));
+        return rules.some(p => p !== "" && path.includes(p));
     }
 
     private getMarkdownFiles(): TFile[] {
@@ -199,6 +201,7 @@ export class Indexer {
         const runStartMs = Date.now();
         const passProvider = this.provider;
 
+        const rules = [...this.plugin.settings.excludePatterns];
         const files = this.getMarkdownFiles();
         if (files.length === 0) {
             // 1.7.0 red-team W1: this exit still owes the vault a compaction —
@@ -224,7 +227,7 @@ export class Indexer {
         const failedPaths: string[] = [];
         let providerLost = false;
         for (const file of files) {
-            const outcome = await this.indexOne(file, incomingSet, h1Collisions);
+            const outcome = await this.indexOne(file, incomingSet, rules, h1Collisions);
             const ok = outcome !== "failed";
             if (outcome === "excluded") excluded++;
             if (!ok) failed++;
@@ -362,6 +365,7 @@ export class Indexer {
             chunkStartedAt = plan.startedAt;
         }
 
+        const rules = [...this.plugin.settings.excludePatterns];
         const files = this.getMarkdownFiles();
         const incomingSet = this.buildIncomingSet();
         const h1Collisions = this.buildH1Collisions(files);
@@ -436,7 +440,7 @@ export class Indexer {
             if (denoiseUpgrade) this.store.setMeta("denoise_version", DENOISE_VERSION);
             if (t2sUpgrade) this.store.setMeta("t2s_version", T2S_VERSION);
             this.finalizeChunkPass(0, runStartMs, [], false);
-            await this.backfillDescVecs();
+            await this.backfillDescVecs(rules);
             // 019 D6: a delete event that landed while `indexing` was true
             // got dropped by onFileChange's guard, and the pass at the top
             // of this run had already gone by — re-run it so the window
@@ -460,7 +464,7 @@ export class Indexer {
         const failedPaths: string[] = [];
         let providerLost = false;
         for (const file of toReindex) {
-            const outcome = await this.indexOne(file, incomingSet, h1Collisions);
+            const outcome = await this.indexOne(file, incomingSet, rules, h1Collisions);
             const ok = outcome !== "failed";
             if (outcome === "excluded") excluded++;
             if (!ok) failed++;
@@ -507,7 +511,7 @@ export class Indexer {
         this.store.setMeta("denoise_version", DENOISE_VERSION);
         this.store.setMeta("t2s_version", T2S_VERSION);
         this.finalizeChunkPass(failed, runStartMs, failedPaths, providerLost);
-        await this.backfillDescVecs();
+        await this.backfillDescVecs(rules);
         // 019 D6: same as the early-return exit above — catch deletes whose
         // events were dropped while this run held `indexing`.
         this.pruneStale("post-update", (p) => this.isLiveForUpdate(p));
@@ -521,7 +525,7 @@ export class Indexer {
         const warmNotice2 = new Notice(t.noticeBuildingSearchIndex, 0);
         try { this.store.warmBM25Index(); } finally { warmNotice2.hide(); }
 
-        const total = files.length;
+        const total = files.length - excluded;
         const hot = files
             .map(f => this.store.getNote(f.path)?.tier)
             .filter(t => t === "hot").length;
@@ -541,11 +545,12 @@ export class Indexer {
         // 042: closing Settings can swap the provider mid-edit (034 D2):
         // stop rather than stamp the new model's meta over this write.
         const passProvider = this.provider;
+        const rules = [...this.plugin.settings.excludePatterns];
         await this.ensureProviderReady();
         if (this.store.isDisposed || this.provider !== passProvider) return;
         const incomingSet = this.buildIncomingSet();
         const h1Collisions = this.buildH1Collisions(this.getMarkdownFiles());
-        const outcome = await this.indexOne(file, incomingSet, h1Collisions);
+        const outcome = await this.indexOne(file, incomingSet, rules, h1Collisions);
         if (this.store.isDisposed || outcome === "excluded") return;
         // Provider swapped mid-edit: the note is written, but the new
         // model's meta must not be stamped over it.
@@ -719,7 +724,7 @@ export class Indexer {
      * unchanged mtime never re-indexes them). Descriptions only — no chunk
      * re-embed — so a full-vault backfill costs seconds, not minutes.
      */
-    private async backfillDescVecs(): Promise<void> {
+    private async backfillDescVecs(rules: string[]): Promise<void> {
         const pending = this.store.listDescBackfillPending(this.plugin.settings.minDescChars);
         if (pending.length === 0) return;
         // Silent multi-minute background work reads as "nothing happened" and
@@ -736,6 +741,8 @@ export class Indexer {
                 if (this.store.isDisposed) return;
                 const mapped = pending
                     .slice(i, i + EMBED_BATCH_SIZE)
+                    // 046: moved or deleted while waiting for its batch.
+                    .filter(p => this.fileExists(p.path) && !this.shouldExclude(p.path, rules))
                     .map(p => ({ path: p.path, input: denoiseForEmbed(t2sForEmbed(p.description)) }));
                 // Denoise-empty descriptions get the zero-length sentinel so
                 // they leave the pending set — skipping them silently meant
@@ -771,7 +778,7 @@ export class Indexer {
     }
 
     /** Embed one file end-to-end. Failures are logged, never thrown. */
-    private async indexOne(file: TFile, incomingSet: Set<string>, h1Collisions?: Set<string>): Promise<IndexOutcome> {
+    private async indexOne(file: TFile, incomingSet: Set<string>, rules: string[], h1Collisions?: Set<string>): Promise<IndexOutcome> {
         if (this.store.isDisposed) return "failed";
         const t0 = Date.now();
         try {
@@ -809,7 +816,7 @@ export class Indexer {
                 // its turn or between two embedding calls, so look again before
                 // each call (an external server must not get its text) and
                 // before the write.
-                if (this.shouldExclude(file.path)) return "excluded";
+                if (this.shouldExclude(file.path, rules)) return "excluded";
                 const batch = chunks.slice(i, i + EMBED_BATCH_SIZE);
                 const tBatch = Date.now();
                 // Embedding input is t2s-converted (008 D3) then denoised
@@ -836,7 +843,7 @@ export class Indexer {
             if (description && description.length >= this.plugin.settings.minDescChars) {
                 const descInput = denoiseForEmbed(t2sForEmbed(description));
                 if (descInput.trim().length > 0) {
-                    if (this.shouldExclude(file.path)) return "excluded";
+                    if (this.shouldExclude(file.path, rules)) return "excluded";
                     descVec = (await this.provider.embed([descInput]))[0] ?? null;
                 } else {
                     // Denoises to nothing (e.g. pure symbol runs): store a
@@ -848,7 +855,7 @@ export class Indexer {
                 }
             }
             if (this.store.isDisposed) return "failed";
-            if (this.shouldExclude(file.path)) return "excluded";
+            if (this.shouldExclude(file.path, rules)) return "excluded";
 
             this.store.upsertNote({
                 path: file.path,
