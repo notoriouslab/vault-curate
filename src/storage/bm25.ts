@@ -259,6 +259,55 @@ export function searchBM25Index(
     return hits.slice(0, limit);
 }
 
+/**
+ * Score documents that are NOT in `index` as if they were (045): same
+ * formula, with N and df counting both sides and the average length taken
+ * from the index. The index itself is only read. Hits come back in input
+ * order; sorting (and its tie rule) is the caller's.
+ */
+export function scoreAgainstIndex(
+    index: BM25Index,
+    docs: BM25Doc[],
+    queryTokens: string[],
+    k1 = 1.5,
+    b = 0.75,
+): BM25Hit[] {
+    if (queryTokens.length === 0 || docs.length === 0 || index.avgdl === 0) return [];
+    const queryTf = new Map<string, number>();
+    for (const tok of queryTokens) queryTf.set(tok, (queryTf.get(tok) ?? 0) + 1);
+
+    const matched: Array<{ doc: BM25Doc; tf: Map<string, number> }> = [];
+    const df = new Map<string, number>();
+    for (const doc of docs) {
+        let tf: Map<string, number> | null = null;
+        for (const tok of doc.tokens) {
+            if (!queryTf.has(tok)) continue;
+            tf ??= new Map();
+            tf.set(tok, (tf.get(tok) ?? 0) + 1);
+        }
+        if (tf === null) continue;
+        matched.push({ doc, tf });
+        for (const tok of tf.keys()) df.set(tok, (df.get(tok) ?? 0) + 1);
+    }
+
+    const N = index.docIds.length + docs.length;
+    const idf = new Map<string, number>();
+    for (const [tok, own] of df) {
+        const ti = findTerm(index.termHashes, fnv1a(tok));
+        const n = own + (ti < 0 ? 0 : index.termOffsets[ti + 1] - index.termOffsets[ti]);
+        idf.set(tok, Math.log((N - n + 0.5) / (n + 0.5) + 1));
+    }
+
+    return matched.map(({ doc, tf }) => {
+        const norm = 1 - b + b * (doc.tokens.length / index.avgdl);
+        let score = 0;
+        for (const [tok, f] of tf) {
+            score += (queryTf.get(tok) ?? 0) * (idf.get(tok) ?? 0) * ((f * (k1 + 1)) / (f + k1 * norm));
+        }
+        return { id: doc.id, score };
+    });
+}
+
 export function scoreBM25(
     queryTokens: string[],
     docs: BM25Doc[],

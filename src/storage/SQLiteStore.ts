@@ -15,11 +15,13 @@ import { applySchema, pruneOrphanChunks } from './schema';
 import { vecToBlob, blobToVec } from './vecCodec';
 import { l2normalize } from '../utils/l2normalize';
 import { composeNoteVec } from '../utils/composeVec';
+import { tagTokens } from '../search/tagMatch';
 import {
     tokenizeForBM25,
     tokenizeForBM25Corpus,
     buildBM25Index,
     searchBM25Index,
+    scoreAgainstIndex,
     type BM25Doc,
     type BM25Index,
 } from './bm25';
@@ -602,6 +604,31 @@ export class SQLiteStore {
                 bm25Score: hit.score,
             };
         });
+    }
+
+    /**
+     * 045: indexed notes whose tags match the query, best first (ties: newer
+     * note, then path). Tags come from the caller at query time and never
+     * enter the shared index, so searchBM25 results do not change.
+     */
+    scoreTagDocs(query: string, tagsOf: (path: string) => string[]): Array<{ notePath: string; score: number }> {
+        const queryTokens = tokenizeForBM25(query);
+        if (queryTokens.length === 0) return [];
+        this.warmBM25Index();
+        if (!this.bm25Index) return [];
+        const mtimes = new Map<string, number>();
+        const docs: BM25Doc[] = [];
+        for (const { path, mtime } of this.listNoteMtimes()) {
+            const tags = tagsOf(path);
+            if (tags.length === 0) continue;
+            mtimes.set(path, mtime);
+            docs.push({ id: path, tokens: tagTokens(tags) });
+        }
+        return scoreAgainstIndex(this.bm25Index, docs, queryTokens)
+            .sort((a, b) => (b.score - a.score)
+                || ((mtimes.get(b.id) ?? 0) - (mtimes.get(a.id) ?? 0))
+                || (a.id < b.id ? -1 : 1))
+            .map((h) => ({ notePath: h.id, score: h.score }));
     }
 
     // ─── Meta ─────────────────────────────────────────────────────────────────

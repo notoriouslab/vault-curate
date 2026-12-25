@@ -102,7 +102,7 @@ export function buildSnippet(input: SnippetInput): SearchSnippet | null {
 
 /** A single-character CJK token matches almost anywhere; it only counts
  *  when no longer token (or ASCII word) matched. */
-const isStrong = (t: string) => ASCII_TOKEN.test(t) || [...t].length >= 2;
+export const isStrong = (t: string) => ASCII_TOKEN.test(t) || [...t].length >= 2;
 
 function fromContent(
     content: string,
