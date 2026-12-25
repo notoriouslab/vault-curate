@@ -70,6 +70,7 @@ Search by meaning, not just literal characters. Three searches run at once and m
 - **See where it matched**: search results show the passage that matched, with your search words highlighted, and clicking it opens the note right at that passage. In the search modal, **Alt+Enter** inserts a link to the selected result at your cursor instead of opening it.
 - **Type it as written and it comes first**: type a note's heading, the start of its title, or a sentence from it in double quotes (`"like this"`), and that note moves up to the top of the results; for a heading or a quoted sentence, the snippet shows that very passage.
 - **Tags count too**: a note whose `tags` property carries your search word is found even if the text never uses that word, and the result shows which tag matched.
+- **See when it is from**: search and Discover results show the note's year and month, taken from its `created`, `date`, `pubDate` or `published` property, or from a file name that starts with a date.
 - **Hot / Cold / All**: search covers every note by default, forgotten ones included. The buttons under the search box narrow it to recently touched (Hot) or long-untouched (Cold) notes.
 - **Long notes are read in full**: the built-in model reads every part of a long note (up to 60,000 characters), not just its opening, so a passage deep inside a note can be found by meaning too.
 - **Find similar notes**: right-click any `.md` → **VC: Find similar notes**; results land in the sidebar and drag straight to Canvas. Similarity ranks **content**, not templates: markdown structure is stripped before comparison and the note's `description` property joins the ranking, so even when dozens of notes share the same template, what surfaces is the handful actually about the same thing, not a row of identical-looking template mates. On Traditional-Chinese vaults, text is converted Traditional→Simplified under the hood before semantic matching (stored text, keyword search, and snippets stay Traditional) to sharpen ranking.
@@ -112,7 +113,7 @@ Discover works on **notes**, not query strings: it actively surfaces semanticall
 
 - **Current note**: opening a file surfaces related notes ranked purely by relatedness, with Cold ones visually highlighted ("you haven't read this one")
 - **Global**: forgotten notes most related to your **recent focus** (the notes you've recently edited or created, their topic tags, and their semantic centroid), grouped by top-level folder so each corner of your vault surfaces its own best forgotten notes. Intentional blind-spot mining
-- Results export to a topic-grouped Map of Content via **Generate MOC** (falls back to a flat MOC when results are too few or too similar)
+- Results export to a topic-grouped Map of Content via **Generate MOC** (falls back to a flat MOC when results are too few or too similar; MOCs generated earlier are left out)
 - Every row takes your verdict: hover **✕** dismisses a suggestion for good (in global Discover, the note itself), with the freed slot refilled (see *Your verdict on every pair* above)
 - Also on a Canvas: the Search tab's **Export results to Canvas** button does the same for a query's results, so a search's result space and a note's neighborhood can sit side by side
 
