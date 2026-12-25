@@ -523,9 +523,11 @@ export class Indexer {
 
     async indexSingleFile(file: TFile): Promise<void> {
         if (this.store.isDisposed) return;
-        // 045: rename events reach here without passing shouldExclude, and an
-        // external embedding service must never receive text from outside the vault.
-        if (isExternalPath(file.path)) return;
+        // 045/046: a rename, or an edit whose timer fires after the note moved,
+        // reaches here without passing shouldExclude. An external embedding
+        // service must never receive text from outside the vault or from an
+        // excluded folder.
+        if (this.shouldExclude(file.path)) return;
         // 042: closing Settings can swap the provider mid-edit (034 D2):
         // stop rather than stamp the new model's meta over this write.
         const passProvider = this.provider;
@@ -830,6 +832,9 @@ export class Indexer {
                 }
             }
             if (this.store.isDisposed) return false;
+            // 046: moved into an excluded folder while it was being embedded.
+            // Nothing failed, so a bulk run must not count it as a failure.
+            if (this.shouldExclude(file.path)) return true;
 
             this.store.upsertNote({
                 path: file.path,
