@@ -770,7 +770,7 @@ export class Indexer {
         console.debug(`vault-curate: desc backfill complete (${written} written, ${failedBatches} failed batches)`);
     }
 
-    /** Embed one file end-to-end. Returns false on failure (logged). */
+    /** Embed one file end-to-end. Failures are logged, never thrown. */
     private async indexOne(file: TFile, incomingSet: Set<string>, h1Collisions?: Set<string>): Promise<IndexOutcome> {
         if (this.store.isDisposed) return "failed";
         const t0 = Date.now();
