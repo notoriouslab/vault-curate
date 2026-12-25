@@ -3,8 +3,8 @@ import { buildPseudoQuery, fuseRanks } from "../src/search/relatedFusion";
 
 describe("buildPseudoQuery", () => {
     it("tags REPLACE the title when present, keeping only string elements (register-poison rule)", () => {
-        expect(buildPseudoQuery("教會 AI 總務助理（LINE × AI）導入規畫書", ["AI", "教會", 42, null, "總務"]))
-            .toBe("AI 教會 總務");
+        expect(buildPseudoQuery("旅遊 AI 總務助理（LINE × AI）導入規畫書", ["AI", "旅遊", 42, null, "總務"]))
+            .toBe("AI 旅遊 總務");
     });
 
     it("splits a string tags value on commas", () => {

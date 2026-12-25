@@ -31,7 +31,7 @@ export function cleanTags(raw: unknown): string[] {
     return parseTags(raw).map((t) => t.replace(/^#+/, '').trim()).filter(Boolean);
 }
 
-/** One note's tags as a single BM25 document. */
+/** One note's tags as a single BM25 entry. */
 export function tagTokens(tags: string[]): string[] {
     return tags.flatMap(tokensOf);
 }

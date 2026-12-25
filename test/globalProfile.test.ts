@@ -10,7 +10,7 @@ import { parseTags } from "../src/search/relatedFusion";
 
 describe("parseTags (shared shape defense)", () => {
     it("keeps string elements of an array, trimmed", () => {
-        expect(parseTags(["AI ", 1, null, " 教會"])).toEqual(["AI", "教會"]);
+        expect(parseTags(["AI ", 1, null, " 旅遊"])).toEqual(["AI", "旅遊"]);
     });
     it("comma-splits a string value", () => {
         expect(parseTags("a, b ,, c")).toEqual(["a", "b", "c"]);
@@ -30,23 +30,23 @@ function cand(path: string, judgedAt: number, tags: string[], exempt = false): P
 }
 
 describe("buildProfile", () => {
-    const df = new Map([["AI", 2], ["教會", 1], ["line對話", 50]]);
+    const df = new Map([["AI", 2], ["旅遊", 1], ["line對話", 50]]);
     const TOTAL = 100; // df ≤ 5 ⇒ topical
 
     it("orders by judgedAt desc and keeps only topical-tagged notes", () => {
         const out = buildProfile([
             cand("old.md", 1, ["AI"]),
-            cand("new.md", 9, ["教會"]),
+            cand("new.md", 9, ["旅遊"]),
             cand("untagged.md", 8, []),
         ], df, TOTAL, 2);
         expect(out.paths).toEqual(["new.md", "old.md"]);
-        expect(out.tags).toEqual(["教會", "AI"]);
+        expect(out.tags).toEqual(["旅遊", "AI"]);
     });
 
     it("excludes exempt (plugin-written) notes", () => {
         const out = buildProfile([
             cand("real.md", 5, ["AI"]),
-            cand("ledger.md", 9, ["教會"], true),
+            cand("ledger.md", 9, ["旅遊"], true),
         ], df, TOTAL);
         expect(out.paths).toEqual(["real.md"]);
     });
@@ -81,10 +81,10 @@ describe("buildProfile", () => {
 
     it("tags are a cross-note multiset but deduped within one note", () => {
         const out = buildProfile([
-            cand("x.md", 9, ["AI", "AI", "教會"]),
+            cand("x.md", 9, ["AI", "AI", "旅遊"]),
             cand("y.md", 8, ["AI"]),
         ], df, TOTAL);
-        expect(out.tags).toEqual(["AI", "教會", "AI"]);
+        expect(out.tags).toEqual(["AI", "旅遊", "AI"]);
     });
 });
 

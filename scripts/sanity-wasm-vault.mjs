@@ -22,8 +22,11 @@ import { pipeline, env } from '@huggingface/transformers';
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-const VAULT_PATH = process.argv[2]
-    ?? '/Users/jacobmei/Library/Mobile Documents/iCloud~md~obsidian/Documents/Jacob';
+const VAULT_PATH = process.argv[2];
+if (!VAULT_PATH) {
+    console.error('Usage: node scripts/sanity-wasm-vault.mjs <vault path> [chunk size] [chunk overlap]');
+    process.exit(1);
+}
 const CHUNK_SIZE = Number(process.argv[3] ?? 1000);
 const CHUNK_OVERLAP = Number(process.argv[4] ?? 200);
 
