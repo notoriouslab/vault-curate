@@ -82,6 +82,21 @@ describe('moving a note into an excluded folder', () => {
             if (mode === 'update') expect(notices).toContain(tr.noticeUpdated(1, 2, h.store.getNote('a.md')!.tier === 'hot' ? 1 : 0));
             debug.mockRestore();
         });
+    it('a move during the last embedding call does not write it', async () => {
+        const h = await setup();
+        const embed = h.provider.embed;
+        let moved = false;
+        h.provider.embed = async (texts, ...rest) => {
+            if (!moved) {
+                moved = true;
+                await h.indexer.renameNote('a.md', 'Private/a.md', h.move('a.md', 'Private/a.md'));
+            }
+            return embed(texts, ...rest);
+        };
+        await h.indexer.indexSingleFile(h.files.get('a.md')!.file);
+        expect(moved).toBe(true);
+        expect(h.store.listNotePaths()).toEqual(['b.md']);
+    });
     it('a move while the description is next stops before sending it', async () => {
         const provider = makeProvider({ tokenPolicy: false });
         const h = await makeHarness({ 'a.md': '內容 a' }, provider);

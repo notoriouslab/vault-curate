@@ -773,10 +773,6 @@ export class Indexer {
     /** Embed one file end-to-end. Returns false on failure (logged). */
     private async indexOne(file: TFile, incomingSet: Set<string>, h1Collisions?: Set<string>): Promise<IndexOutcome> {
         if (this.store.isDisposed) return "failed";
-        // 046: the note can move into an excluded folder while it waits its
-        // turn or between two embedding calls, so look again before each call
-        // (an external server must not get its text) and before the write.
-        if (this.shouldExclude(file.path)) return "excluded";
         const t0 = Date.now();
         try {
             const content = await this.plugin.app.vault.cachedRead(file);
@@ -809,6 +805,10 @@ export class Indexer {
             const chunkVecs: Float32Array[] = [];
             for (let i = 0; i < chunks.length; i += EMBED_BATCH_SIZE) {
                 if (this.store.isDisposed) return "failed";
+                // 046: the note can move into an excluded folder while it waits
+                // its turn or between two embedding calls, so look again before
+                // each call (an external server must not get its text) and
+                // before the write.
                 if (this.shouldExclude(file.path)) return "excluded";
                 const batch = chunks.slice(i, i + EMBED_BATCH_SIZE);
                 const tBatch = Date.now();
