@@ -65,10 +65,39 @@ describe('tags in hybrid search', () => {
         expect(row(await run('社群媒體', { tagsOf, tierResolver: () => 'hot', searchScope: 'cold' }), 'tagged.md')).toBeUndefined();
         expect(row(await run('社群媒體', { tagsOf, exists: (p) => p !== 'tagged.md' }), 'tagged.md')).toBeUndefined();
     });
-    it('gives no verbatim boost for a tag', async () => {
-        // A boost would add 1/61 on top of at most two leg shares.
-        const r = row(await run('社群媒體', { tagsOf }), 'tagged.md');
-        expect(r?.score).toBeLessThanOrEqual(2 / 61);
+    it('ranks a note by the better of its text and tag scores', async () => {
+        const s = await SQLiteStore.open(mem, 'm.db', wasmBytes());
+        const add = (path: string, body: string) => {
+            s.upsertNote({ path, mtime: 1, title: path, description: null, tier: 'hot', bodyVec: unit(0), bodyDim: 2, indexedAt: 1, descVec: null });
+            s.upsertChunks(path, [{ notePath: path, chunkIndex: 0, content: body, vec: unit(0) }]);
+        };
+        const pad = '無關的文字，'.repeat(60);
+        add('weak-text.md', `旅遊。${pad}`);
+        add('strong-text.md', '旅遊，旅遊，旅遊，旅遊');
+        for (let i = 0; i < 6; i++) add(`pad${i}.md`, pad);
+        const order = async (tags: Record<string, string[]>) =>
+            (await searchHybrid('旅遊', { store: s, provider: null }, { topResults: 5, searchScope: 'all', tagsOf: (x) => tags[x] ?? [] })).map((r) => r.path);
+        const longTag = Array.from({ length: 80 }, (_, i) => `標籤詞${i}`);
+        expect(await order({})).toEqual(['strong-text.md', 'weak-text.md']);
+        // A tag that scores above weak text lifts the note over a rival tagged worse.
+        expect(await order({ 'weak-text.md': ['旅遊'], 'pad0.md': ['旅遊', '美食分享'] })).toEqual(['strong-text.md', 'weak-text.md', 'pad0.md']);
+        // A tag that scores below strong text must not replace that score.
+        expect((await order({ 'strong-text.md': ['旅遊', ...longTag], 'pad0.md': ['旅遊', '美食分享'] }))[0]).toBe('strong-text.md');
+    });
+    it('a tag shared by many Cold notes does not empty a Hot search', async () => {
+        const s = await SQLiteStore.open(mem, 's.db', wasmBytes());
+        const add = (path: string, body: string) => {
+            s.upsertNote({ path, mtime: 1, title: path, description: null, tier: 'hot', bodyVec: unit(0), bodyDim: 2, indexedAt: 1, descVec: null });
+            s.upsertChunks(path, [{ notePath: path, chunkIndex: 0, content: body, vec: unit(0) }]);
+        };
+        for (let i = 0; i < 60; i++) add(`cold${i}.md`, '無關');
+        for (let i = 0; i < 12; i++) add(`hot${i}.md`, `旅遊的事。${'其他文字，'.repeat(40)}`);
+        const r = await searchHybrid('旅遊', { store: s, provider: null }, {
+            topResults: 10, searchScope: 'hot', tagsOf: (x) => (x.startsWith('cold') ? ['旅遊'] : []),
+            tierResolver: (x) => (x.startsWith('cold') ? 'cold' : 'hot'),
+        });
+        expect(r).toHaveLength(10);
+        expect(r.every((x) => x.path.startsWith('hot'))).toBe(true);
     });
 });
 

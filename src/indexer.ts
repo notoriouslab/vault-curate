@@ -571,6 +571,10 @@ export class Indexer {
             console.debug("vault-curate: reconcile (startup) — skipped, vault reports no markdown files");
             return 0;
         }
+        // 045: rows from outside the vault are wrong by their path alone, so
+        // they go first and never count toward the wipe ratio below.
+        const external = this.store.listNotePaths().filter(isExternalPath);
+        if (external.length > 0) this.removeStale("outside the vault", external);
         const paths = this.store.listNotePaths();
         const stale = findStalePaths(paths, (path) => this.fileExists(path));
         // 019 G3 review W2: the empty check above catches a file list that
@@ -583,9 +587,9 @@ export class Indexer {
                 `That is more likely an incompletely loaded vault than a real deletion; run "Update index" to reconcile deliberately.`,
             );
             new Notice(t.noticeStaleRefused(stale.length, paths.length), 12000);
-            return 0;
+            return external.length;
         }
-        return this.removeStale("startup", stale);
+        return external.length + this.removeStale("startup", stale);
     }
 
     /** Live = the file is there. Deliberately blind to the exclusion

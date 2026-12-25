@@ -163,7 +163,14 @@ export async function searchHybrid(
     // 038: an exact title opening, heading or "quoted" phrase lifts its note
     // by one first-place share. Uses the raw query: verbatim means as typed.
     const { boosted, passages } = boostVerbatim(fused, q, titles, bm25Chunks, deps.store);
-    const top = topNFused(boosted, Math.min(MAX_FUSED_TAKE, settings.topResults * 3));
+    // 045: narrow to the chosen tier BEFORE the cut. A tag shared by many Cold
+    // notes could otherwise fill the cut and leave a Hot search empty.
+    // Liveness first, as in materialise: a ghost row has no tier to ask for.
+    const { searchScope, tierResolver, exists } = settings;
+    const inScope = searchScope === 'all' || !tierResolver
+        ? boosted
+        : new Map([...boosted].filter(([path]) => (!exists || exists(path)) && tierResolver(path) === searchScope));
+    const top = topNFused(inScope, Math.min(MAX_FUSED_TAKE, settings.topResults * 3));
     const out = materialise(top, deps.store, settings, {
         queryTokens: tokenizeForBM25(qx),
         bm25: bm25Map,

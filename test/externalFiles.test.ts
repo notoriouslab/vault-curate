@@ -4,9 +4,10 @@ import { isExternalPath } from '../src/utils/externalPath';
 import { makeFile, makeHarness, makeProvider } from './helpers/indexerHarness';
 
 const EXT = 'file:///Users/me/Downloads/x.md';
+const EXT2 = 'file:///Users/me/y.md';
 const setup = async () => {
     const provider = makeProvider({ tokenPolicy: false });
-    const h = await makeHarness({ 'a.md': '內容 a', 'file-notes/b.md': '內容 b', 'file.md': '內容 c', [EXT]: '外部內容' }, provider);
+    const h = await makeHarness({ 'a.md': '內容 a', 'file-notes/b.md': '內容 b', 'file.md': '內容 c', [EXT]: '外部內容', [EXT2]: '外部內容' }, provider);
     return { ...h, provider };
 };
 const seed = (h: Awaited<ReturnType<typeof setup>>, path: string) => {
@@ -31,8 +32,9 @@ describe('external files', () => {
     it('a rename event does not bring one in, and clears its old row', async () => {
         const h = await setup();
         seed(h, EXT);
-        await h.indexer.renameNote(EXT, 'file:///Users/me/y.md', makeFile('file:///Users/me/y.md'));
+        await h.indexer.renameNote(EXT, EXT2, makeFile(EXT2));
         expect(h.store.listNotePaths()).toEqual([]);
+        expect(h.provider.embedCalls).toBe(0);
     });
     it('startup reconcile drops rows already collected, keeping vault notes', async () => {
         const h = await setup();
@@ -40,6 +42,13 @@ describe('external files', () => {
         expect(h.indexer.reconcileStale()).toBe(1);
         expect(h.store.listNotePaths().sort()).toEqual(['a.md', 'file-notes/b.md', 'file.md']);
         expect(h.store.getChunks(EXT)).toEqual([]);
+    });
+    it('startup clears them even when they outnumber the vault notes', async () => {
+        const h = await setup();
+        seed(h, 'a.md');
+        for (let i = 0; i < 150; i++) seed(h, `file:///Users/me/${i}.md`);
+        expect(h.indexer.reconcileStale()).toBe(150);
+        expect(h.store.listNotePaths()).toEqual(['a.md']);
     });
     it('is excluded from vault-wide passes and file events', async () => {
         const h = await setup();
