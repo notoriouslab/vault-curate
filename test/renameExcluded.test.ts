@@ -1,6 +1,17 @@
 /** 046 D3: a note moved into an excluded folder leaves the index and is not embedded again. */
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { t as tr } from '../src/i18n';
 import { makeHarness, makeProvider } from './helpers/indexerHarness';
+
+const notices: string[] = [];
+vi.mock('obsidian', async (orig) => ({
+    ...(await orig<object>()),
+    Notice: class {
+        constructor(msg?: unknown) { notices.push(String(msg)); }
+        setMessage() { return this; }
+        hide() {}
+    },
+}));
 
 const setup = async () => {
     const provider = makeProvider({ tokenPolicy: false });
@@ -36,20 +47,60 @@ describe('moving a note into an excluded folder', () => {
         expect(h.store.listNotePaths()).toEqual(['b.md']);
         expect(h.provider.embedCalls).toBe(0);
     });
-    it('a move while the note is being embedded does not write it', async () => {
-        const h = await setup();
-        const embed = h.provider.embed;
-        let moved = false;
-        h.provider.embed = async (texts, ...rest) => {
-            if (!moved) {
-                moved = true;
-                await h.indexer.renameNote('a.md', 'Private/a.md', h.move('a.md', 'Private/a.md'));
-            }
+    // before: b.md is still waiting its turn. during: its first batch is out.
+    it.each([['rebuild', 'before'], ['update', 'before'], ['rebuild', 'during'], ['update', 'during'], ['single', 'during']] as const)(
+        '%s: a note moved away %s its own embedding sends nothing more and is not counted', async (mode, when) => {
+            const provider = makeProvider({ tokenPolicy: false });
+            const h = await makeHarness({ 'a.md': '內容 a', 'b.md': 'SECRET '.repeat(9000) }, provider);
+            h.settings.excludePatterns = ['Private/'];
+            const debug = vi.spyOn(console, 'debug').mockImplementation(() => {});
+            const events: string[] = [];
+            h.indexer.onMutation = (type, path) => { events.push(`${type} ${path}`); };
+            const embed = provider.embed;
+            let moved = false;
+            let sentAfterMove = 0;
+            provider.embed = async (texts, ...rest) => {
+                const secret = texts.some((x) => x.includes('SECRET'));
+                if (moved && secret) sentAfterMove++;
+                if (!moved && secret === (when === 'during')) {
+                    moved = true;
+                    const e = h.files.get('b.md')!;
+                    h.files.delete('b.md');
+                    e.file.path = 'Private/b.md';
+                    h.files.set('Private/b.md', e);
+                    await h.indexer.renameNote('b.md', 'Private/b.md', e.file);
+                }
+                return embed(texts, ...rest);
+            };
+            if (mode === 'single') await h.indexer.indexSingleFile(h.files.get('b.md')!.file);
+            else await h.indexer[mode]();
+            expect(moved).toBe(true);
+            expect(sentAfterMove).toBe(0);
+            expect(h.store.listNotePaths()).toEqual(mode === 'single' ? [] : ['a.md']);
+            expect(events).not.toContain('upsert Private/b.md');
+            if (mode === 'rebuild') expect(debug.mock.calls.flat().join('\n')).toContain('rebuild complete — 1 notes (0 failed');
+            if (mode === 'update') expect(notices).toContain(tr.noticeUpdated(1, 2, h.store.getNote('a.md')!.tier === 'hot' ? 1 : 0));
+            debug.mockRestore();
+        });
+    it('a move while the description is next stops before sending it', async () => {
+        const provider = makeProvider({ tokenPolicy: false });
+        const h = await makeHarness({ 'a.md': '內容 a' }, provider);
+        h.settings.excludePatterns = ['Private/'];
+        (h.indexer as unknown as { extractDescription: () => string }).extractDescription = () => '這是一段夠長的描述文字，會單獨送出';
+        const embed = provider.embed;
+        provider.embed = async (texts, ...rest) => {
+            const e = h.files.get('a.md');
+            if (e) { h.files.delete('a.md'); e.file.path = 'Private/a.md'; h.files.set('Private/a.md', e); }
             return embed(texts, ...rest);
         };
         await h.indexer.indexSingleFile(h.files.get('a.md')!.file);
-        expect(moved).toBe(true);
-        expect(h.store.listNotePaths()).toEqual(['b.md']);
+        expect(provider.embedCalls).toBe(1);
+        expect(h.store.listNotePaths()).toEqual([]);
+    });
+    it('an empty exclusion rule excludes nothing', async () => {
+        const h = await setup();
+        h.settings.excludePatterns = [''];
+        expect(h.indexer.shouldExclude('a.md')).toBe(false);
     });
     it('Update index clears a row collected by an earlier version', async () => {
         const h = await setup();

@@ -407,7 +407,7 @@ describe('earlier MOC files are left out (046 D2)', () => {
             }
         });
     it('keeps MOCs people wrote themselves', () => {
-        for (const own of [undefined, {}, { category: 'MOC' }, { tags: ['MOC'] }, { category: 'MOC', tags: ['MOC', '旅遊'] }, { category: 'note', tags: ['MOC', 'search'] }, { tags: 'MOC, search' }])
+        for (const own of [undefined, {}, { category: 'MOC' }, { tags: ['MOC'] }, { category: 'MOC', tags: ['search'] }, { category: 'MOC', tags: ['MOC', '旅遊'] }, { category: 'note', tags: ['MOC', 'search'] }, { tags: 'MOC, search' }])
             expect(isGeneratedMoc(own)).toBe(false);
     });
     it('search: 5 of 10 are earlier MOCs, so only the 5 notes are grouped and it says so', async () => {

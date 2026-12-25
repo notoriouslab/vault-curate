@@ -23,7 +23,7 @@ export function noteMonth(frontmatter: Record<string, unknown> | undefined, base
         if (found) return found;
     }
     // YYYY-MM-DD, YYYYMMDD or YYYY-MM. Six bare digits could be a serial number.
-    const m = /^(\d{4})(-?)(\d{2})(?:\2(\d{2}))?(?!\d)/.exec(basename);
+    const m = /^(\d{4})(-?)(\d{2})(?:\2(\d{2})(?!\d)|(?!-?\d{3}|\d))/.exec(basename);
     if (!m) return null;
     const [, year, sep, mm, day] = m;
     if (day === undefined ? sep === "" : Number(day) < 1 || Number(day) > 31) return null;

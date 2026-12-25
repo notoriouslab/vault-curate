@@ -55,6 +55,10 @@ const LARGE_VAULT_CHUNK_THRESHOLD = 15000;
 // the user's decision to pay for, not a surprise at launch.
 const CATCHUP_MAX = 20;
 
+/** "excluded": the note moved into an excluded folder mid-run; neither
+ *  written nor a failure. */
+type IndexOutcome = "indexed" | "failed" | "excluded";
+
 export class Indexer {
     indexing = false;
     private emptySkippedCount = 0;
@@ -82,7 +86,7 @@ export class Indexer {
         const configDir = this.plugin.app.vault.configDir;
         if (path.startsWith(configDir + "/") || path === configDir) return true;
         if (isExternalPath(path)) return true; // 045: never index files outside the vault
-        return this.plugin.settings.excludePatterns.some(p => path.includes(p));
+        return this.plugin.settings.excludePatterns.some(p => p !== "" && path.includes(p));
     }
 
     private getMarkdownFiles(): TFile[] {
@@ -214,14 +218,17 @@ export class Indexer {
 
         let done = 0;
         let failed = 0;
+        let excluded = 0; // 046: moved into an excluded folder mid-run
         let hot = 0;
         let cold = 0;
         const failedPaths: string[] = [];
         let providerLost = false;
         for (const file of files) {
-            const ok = await this.indexOne(file, incomingSet, h1Collisions);
+            const outcome = await this.indexOne(file, incomingSet, h1Collisions);
+            const ok = outcome !== "failed";
+            if (outcome === "excluded") excluded++;
             if (!ok) failed++;
-            else {
+            else if (outcome === "indexed") {
                 const tier = this.computeTier(file, incomingSet);
                 if (tier === "hot") hot++;
                 else cold++;
@@ -276,7 +283,7 @@ export class Indexer {
         const warmNotice1 = new Notice(t.noticeBuildingSearchIndex, 0);
         try { this.store.warmBM25Index(); } finally { warmNotice1.hide(); }
 
-        new Notice(t.noticeIndexDone(done - failed, hot, cold, failed), 10000);
+        new Notice(t.noticeIndexDone(done - failed - excluded, hot, cold, failed), 10000);
         if (this.emptySkippedCount > 0) {
             new Notice(t.noticeEmptySkipped(this.emptySkippedCount), 6000);
         }
@@ -284,7 +291,7 @@ export class Indexer {
         if (chunkCount > LARGE_VAULT_CHUNK_THRESHOLD) {
             new Notice(t.noticeLargeVault(chunkCount), 10000);
         }
-        console.debug(`vault-curate: rebuild complete — ${done - failed} notes (${failed} failed, ${this.emptySkippedCount} empty, ${chunkCount} chunks)`);
+        console.debug(`vault-curate: rebuild complete — ${done - failed - excluded} notes (${failed} failed, ${this.emptySkippedCount} empty, ${chunkCount} chunks)`);
     }
 
     /**
@@ -449,10 +456,13 @@ export class Indexer {
         const progress = new Notice(t.noticeIndexing(0, toReindex.length), 0);
         let done = 0;
         let failed = 0;
+        let excluded = 0; // 046: moved into an excluded folder mid-run
         const failedPaths: string[] = [];
         let providerLost = false;
         for (const file of toReindex) {
-            const ok = await this.indexOne(file, incomingSet, h1Collisions);
+            const outcome = await this.indexOne(file, incomingSet, h1Collisions);
+            const ok = outcome !== "failed";
+            if (outcome === "excluded") excluded++;
             if (!ok) failed++;
             done++;
             if (!ok) {
@@ -515,7 +525,7 @@ export class Indexer {
         const hot = files
             .map(f => this.store.getNote(f.path)?.tier)
             .filter(t => t === "hot").length;
-        new Notice(t.noticeUpdated(done - failed, total, hot), 10000);
+        new Notice(t.noticeUpdated(done - failed - excluded, total, hot), 10000);
         if (this.emptySkippedCount > 0) {
             new Notice(t.noticeEmptySkipped(this.emptySkippedCount), 6000);
         }
@@ -535,8 +545,8 @@ export class Indexer {
         if (this.store.isDisposed || this.provider !== passProvider) return;
         const incomingSet = this.buildIncomingSet();
         const h1Collisions = this.buildH1Collisions(this.getMarkdownFiles());
-        await this.indexOne(file, incomingSet, h1Collisions);
-        if (this.store.isDisposed) return;
+        const outcome = await this.indexOne(file, incomingSet, h1Collisions);
+        if (this.store.isDisposed || outcome === "excluded") return;
         // Provider swapped mid-edit: the note is written, but the new
         // model's meta must not be stamped over it.
         if (this.provider === passProvider) this.writeIndexMeta();
@@ -761,8 +771,12 @@ export class Indexer {
     }
 
     /** Embed one file end-to-end. Returns false on failure (logged). */
-    private async indexOne(file: TFile, incomingSet: Set<string>, h1Collisions?: Set<string>): Promise<boolean> {
-        if (this.store.isDisposed) return false;
+    private async indexOne(file: TFile, incomingSet: Set<string>, h1Collisions?: Set<string>): Promise<IndexOutcome> {
+        if (this.store.isDisposed) return "failed";
+        // 046: the note can move into an excluded folder while it waits its
+        // turn or between two embedding calls, so look again before each call
+        // (an external server must not get its text) and before the write.
+        if (this.shouldExclude(file.path)) return "excluded";
         const t0 = Date.now();
         try {
             const content = await this.plugin.app.vault.cachedRead(file);
@@ -794,7 +808,8 @@ export class Indexer {
             // Embed in mini-batches so very long notes don't blow request size.
             const chunkVecs: Float32Array[] = [];
             for (let i = 0; i < chunks.length; i += EMBED_BATCH_SIZE) {
-                if (this.store.isDisposed) return false;
+                if (this.store.isDisposed) return "failed";
+                if (this.shouldExclude(file.path)) return "excluded";
                 const batch = chunks.slice(i, i + EMBED_BATCH_SIZE);
                 const tBatch = Date.now();
                 // Embedding input is t2s-converted (008 D3) then denoised
@@ -805,11 +820,11 @@ export class Indexer {
                 chunkVecs.push(...vecs);
             }
 
-            if (this.store.isDisposed) return false;
+            if (this.store.isDisposed) return "failed";
             if (chunkVecs.length === 0) {
                 console.warn(`vault-curate: empty body, no chunks for ${file.path}`);
                 this.emptySkippedCount++;
-                return false;
+                return "failed";
             }
 
             const bodyVec = meanPool(chunkVecs);
@@ -821,6 +836,7 @@ export class Indexer {
             if (description && description.length >= this.plugin.settings.minDescChars) {
                 const descInput = denoiseForEmbed(t2sForEmbed(description));
                 if (descInput.trim().length > 0) {
+                    if (this.shouldExclude(file.path)) return "excluded";
                     descVec = (await this.provider.embed([descInput]))[0] ?? null;
                 } else {
                     // Denoises to nothing (e.g. pure symbol runs): store a
@@ -831,10 +847,8 @@ export class Indexer {
                     descVec = new Float32Array(0);
                 }
             }
-            if (this.store.isDisposed) return false;
-            // 046: moved into an excluded folder while it was being embedded.
-            // Nothing failed, so a bulk run must not count it as a failure.
-            if (this.shouldExclude(file.path)) return true;
+            if (this.store.isDisposed) return "failed";
+            if (this.shouldExclude(file.path)) return "excluded";
 
             this.store.upsertNote({
                 path: file.path,
@@ -856,10 +870,10 @@ export class Indexer {
             })));
 
             console.debug(`vault-curate: ${file.path} indexed in ${Date.now() - t0}ms`);
-            return true;
+            return "indexed";
         } catch (err) {
             console.warn(`vault-curate: failed to index ${file.path} after ${Date.now() - t0}ms`, err);
-            return false;
+            return "failed";
         }
     }
 

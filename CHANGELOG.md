@@ -4,7 +4,7 @@
 
 ### Added
 - **Search now looks at your tags.** A note whose `tags` property says what it is about can be found by that word even when the word appears nowhere in its title, description or text. Matching tags are shown on the result, so you can see why the note is there. This works in the sidebar, the search modal and on mobile, needs no index rebuild, and follows tag edits right away. Find Similar, Discover and the relation graph rank as before.
-- **Results show when a note is from.** Search and Discover rows now start their last line with the year and month, such as `2009-08`, so an old note is recognisable at a glance. The date comes from the note's `created`, `date`, `pubDate` or `published` property, or from a file name that starts with a date. A note with neither shows no date, and ranking and Hot/Cold are unchanged.
+- **Results show when a note is from.** Search and Discover rows now show the year and month, such as `2009-08`, in front of the tags and folder, so an old note is recognisable at a glance. The date comes from the note's `created`, `date`, `pubDate` or `published` property, or from a file name that starts with a date like `2026-04-15` or `20260415`. A note with neither shows no date, and ranking and Hot/Cold are unchanged.
 
 ### Fixed
 - **Files opened from outside your vault are no longer indexed.** Opening a Markdown file from another folder in Obsidian and then changing it used to add it to the search index, and with an external embedding server its text was sent there too. Such files are now ignored, and any already in the index are removed the next time Obsidian starts. The files themselves are not touched.
