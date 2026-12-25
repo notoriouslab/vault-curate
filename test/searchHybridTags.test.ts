@@ -105,7 +105,7 @@ describe('result row', () => {
     const base: SearchResult = { path: 'f/a.md', title: 'a', tags: [], score: 1, tier: 'hot', snippet: { text: 'x', ranges: [], source: 'semantic', anchor: null, chunkIndex: 0, chunkCount: 1, anchorRatio: 0 } };
     const text = (r: SearchResult) => {
         const el = document.createElement('div');
-        renderResultItem(el, r, {} as never);
+        renderResultItem(el, r, { metadataCache: { getCache: () => null } } as never);
         return el.querySelector('.vault-curate-tags')?.textContent ?? null;
     };
     it('shows matched tags with a leading #', () => {

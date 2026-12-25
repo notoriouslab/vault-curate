@@ -6,6 +6,7 @@ import { openaiEndpoint } from "./utils/openaiEndpoint";
 import { apiErrorMessage } from "./utils/llmError";
 import { resolveModelKind, supportsJsonOutput } from "./utils/modelCapabilities";
 import type { ModelKind, ModelKindSource } from "./utils/modelCapabilities";
+import { noteMonth } from "./utils/noteMonth";
 
 export interface OllamaModel {
     name: string;
@@ -426,6 +427,11 @@ export function renderResultItem(
     }
 
     const metaRow = container.createDiv({ cls: "vault-curate-meta" });
+    // 046: when the note says it is from, so an old one is recognisable.
+    const frontmatter: Record<string, unknown> | undefined =
+        app.metadataCache.getCache(result.path)?.frontmatter;
+    const month = noteMonth(frontmatter, result.path.replace(/^.*\//, "").replace(/\.md$/, ""));
+    if (month) metaRow.createSpan({ text: month, cls: "vault-curate-date" });
     if (result.tags.length > 0) {
         metaRow.createSpan({ text: result.tags.join(", "), cls: "vault-curate-tags" });
     }

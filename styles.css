@@ -39,6 +39,10 @@
     color: var(--text-accent);
 }
 
+.vault-curate-date {
+    flex-shrink: 0;
+}
+
 .vault-curate-folder {
     color: var(--text-faint);
 }
